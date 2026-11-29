@@ -1,7 +1,7 @@
 'use client'
 
 import { Agenda, Goals } from '../agenda'
-import { Card, CardHeader } from '../card'
+import { CardHeader, SectionLabel } from '../card'
 import { Bar } from '../capsule'
 import { buttonLinkClass } from '../button'
 import { SetupSteps } from './setup-compact'
@@ -33,11 +33,11 @@ const SYSTEM = { quests: fx.SYSTEM_QUESTS, difficulty: 2, hasData: true, timezon
 function Plan({ now, rows = fx.TIMELINE, lead }: { now: string; rows?: typeof fx.TIMELINE; lead?: React.ReactNode }) {
   const done = rows.filter((r) => r.status === 'done').length
   return (
-    <Card className="flex flex-col p-5 grid-md:p-6">
+    <section aria-label="Today’s plan" className="flex flex-col">
       <CardHeader title="Today’s plan" className="mb-3" action={<span className={buttonLinkClass('inline-flex h-8 items-center text-small')}>Edit in Plan</span>} />
-      <Bar value={done} max={rows.length} label="Done today" className="mb-5" />
+      <Bar value={done} max={rows.length} label="Done today" className="mb-6" />
       <Agenda rows={rows} timeline={{ now, lead }} />
-    </Card>
+    </section>
   )
 }
 
@@ -54,9 +54,9 @@ export function TodayGallery() {
             <Plan now="14:10" lead={<Goals rows={fx.ALL_DAY} compact />} />
             <PulseCard tiles={fx.PULSE} connection={<Connection change={fx.CHANGE} today={fx.FIXTURE_TODAY} />} />
           </GridItem>
-          <Rail span={{ base: 12, lg: 4 }} pairs as="aside" aria-label="Also today" className="self-start">
+          <Rail span={{ base: 12, lg: 4 }} pairs as="aside" aria-label="Also today" className="gap-x-10 gap-y-8 self-start">
             <AttentionStrip cards={fx.ATTENTION} coach={4} className="grid-md:col-span-2 grid-lg:col-span-1" />
-            <Card aria-labelledby="worth-fx" className="flex flex-col gap-3"><h2 id="worth-fx" className="text-label text-ink-2">Worth knowing</h2><Connection link={fx.LINK} today={fx.FIXTURE_TODAY} spark /></Card>
+            <section aria-labelledby="worth-fx" className="flex flex-col gap-3"><SectionLabel rule id="worth-fx">Worth knowing</SectionLabel><Connection link={fx.LINK} today={fx.FIXTURE_TODAY} spark /></section>
             <GoalsCard goals={fx.GOALS} due={1} />
             <MoneyToday v={fx.MONEY} />
             <Quests system={SYSTEM} weekly={fx.WEEKLY} chests={fx.CHESTS} freezes={1} frozeOn={[]} weekLeft={3} />

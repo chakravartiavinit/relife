@@ -10,6 +10,7 @@ import { Picture } from './picture'
 import { StatusWord } from './status-word'
 import { PeekLink } from './peek/peek-link'
 import { Bar } from './capsule'
+import { SectionLabel } from './card'
 import { announceXp, useToast } from './toast'
 import { cn } from '../cn'
 import { SystemQuests, type SystemQuestItem } from './system-quests'
@@ -35,15 +36,12 @@ export function Quests({ system, weekly, chests, freezes, frozeOn, weekLeft, cla
 }) {
   const [opening, setOpening] = useState(false)
   return (
-    <section aria-labelledby="quests-h" className={cn('relative rounded-lg bg-surface p-5 shadow-1', className)}>
-      <header className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="quests-h" className="font-display text-heading text-ink">Quests</h2>
-        <DailyWord quests={system.quests} recovery={!!system.recovery} />
-      </header>
+    <section aria-labelledby="quests-h" className={cn('flex flex-col gap-3', className)}>
+      <SectionLabel rule id="quests-h" action={<DailyWord quests={system.quests} recovery={!!system.recovery} />}>Quests</SectionLabel>
 
       <SystemQuests {...system} compact />
       {weekly.length ? (
-        <div className="mt-4 border-t border-divider pt-4">
+        <div className="border-t border-divider pt-3">
           <Group label={`This week · ${weekLeft === 0 ? 'ends today' : `${weekLeft} day${weekLeft === 1 ? '' : 's'} left`}`} items={weekly} />
         </div>
       ) : null}
@@ -52,17 +50,11 @@ export function Quests({ system, weekly, chests, freezes, frozeOn, weekLeft, cla
         <button
           type="button"
           onClick={() => setOpening(true)}
-          className="group mt-4 flex w-full items-center gap-3 rounded-md p-2.5 text-start transition-[background-color,scale] duration-150 ease-out-quint active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill"
-          style={{ background: `color-mix(in oklch, ${RARITY[chests[0].rarity].color} 12%, transparent)` }}
+          className="group flex w-full items-center gap-3 border-t border-divider pt-3 text-start transition-[scale] duration-150 ease-out-quint active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill"
         >
-          <motion.span
-            aria-hidden
-            animate={{ rotate: [0, -6, 6, -4, 0] }}
-            transition={{ duration: 0.6, repeat: 2, repeatDelay: 2.4, ease: 'easeInOut' }}
-            className="shrink-0"
-          >
+          <span aria-hidden className="shrink-0">
             <ChestArt rarity={chests[0].rarity} size={40} />
-          </motion.span>
+          </span>
           <span className="min-w-0 flex-1">
             <span className="block text-small font-medium text-ink">{chests.length === 1 ? `A ${RARITY[chests[0].rarity].label.toLowerCase()} chest to open` : `${chests.length} chests to open`}</span>
             <span className="block truncate text-caption text-ink-3">{chests[0].reason}</span>
@@ -71,14 +63,14 @@ export function Quests({ system, weekly, chests, freezes, frozeOn, weekLeft, cla
         </button>
       ) : null}
 
-      <p title="Streak freezes: one is used automatically when you miss a day, so your streak survives." className="mt-4 flex items-center gap-1.5 text-caption text-ink-3 tabular-nums">
-        <Snowflake className="size-3.5 text-sky" strokeWidth={1.5} aria-hidden />
+      <p title="Streak freezes: one is used automatically when you miss a day, so your streak survives." className="flex items-center gap-1.5 border-t border-divider pt-3 text-caption text-ink-3 tabular-nums">
+        <Snowflake className="size-3.5 text-ink-3" strokeWidth={1.5} aria-hidden />
         {freezes} of 2 streak {freezes === 1 ? 'freeze' : 'freezes'} held
       </p>
 
       {frozeOn.length ? (
-        <p className="mt-2 flex items-center gap-1.5 text-caption text-ink-3">
-          <Snowflake className="size-3.5 text-sky" strokeWidth={1.5} aria-hidden />
+        <p className="flex items-center gap-1.5 text-caption text-ink-3">
+          <Snowflake className="size-3.5 text-ink-3" strokeWidth={1.5} aria-hidden />
           A freeze kept your streak on {frozeOn.map((d) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))).join(' and ')}.
         </p>
       ) : null}
@@ -111,7 +103,7 @@ function Group({ label, items }: { label: string; items: QuestItem[] }) {
                 <span className="truncate">{q.title}</span>
               </PeekLink>
               {q.done ? (
-                <span className="inline-flex shrink-0 items-center gap-1 text-caption font-medium text-good-ink"><Check className="size-3.5" strokeWidth={2.5} aria-hidden />Done</span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-caption font-medium text-good-ink"><Check className="size-3.5" strokeWidth={2} aria-hidden />Done</span>
               ) : (
                 <span className="shrink-0 text-small text-ink-3 tabular-nums">{q.progress} of {q.target}</span>
               )}
@@ -230,7 +222,7 @@ export function ChestModal({ chests, onClose }: { chests: ChestItem[]; onClose: 
         className="relative w-full max-w-[380px] overflow-hidden rounded-[28px] bg-surface p-7 text-center shadow-3"
       >
         {got && chest.rarity === 'epic' ? (
-          <motion.span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[28px] bg-white" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+          <motion.span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[28px] bg-surface" initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
         ) : null}
         <p className="text-caption font-medium" style={{ color: `color-mix(in oklch, ${RARITY[chest.rarity].color} 70%, var(--ink))` }}>
           {RARITY[chest.rarity].label} chest{queue.length > 1 ? ` · ${k + 1} of ${queue.length}` : ''}

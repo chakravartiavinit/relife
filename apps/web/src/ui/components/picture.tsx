@@ -1,6 +1,6 @@
 import { Trophy } from 'lucide-react'
 import { ACHIEVEMENT_ICON, TIER_COLOR } from '../achievement-icons'
-import { pictureSpec, type PictureRef } from '../picture'
+import { navItem, pictureSpec, type PictureRef } from '../picture'
 import { cn } from '../cn'
 import { BrandLogo } from './brand-logo'
 import { CoinLogo } from './coin-logo'
@@ -24,6 +24,18 @@ export function Picture({ size = 32, label, className, ...ref }: PictureRef & { 
   const s = pictureSpec(ref as PictureRef)
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const }
   switch (s.type) {
+    case 'glyph': {
+      const Icon = navItem(s.href)!.icon
+      return (
+        <span
+          {...a11y}
+          className={cn('grid shrink-0 place-items-center bg-surface-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--divider)]', BOX[size], ROUND[size], className)}
+          style={s.color ? { color: s.color } : undefined}
+        >
+          <Icon className={GLYPH[size]} strokeWidth={size === 20 ? 2 : 1.5} />
+        </span>
+      )
+    }
     case 'logo':
       return (
         <span {...a11y} className={cn('grid shrink-0 place-items-center overflow-hidden bg-white shadow-[0_0_0_1px_oklch(0_0_0/0.1)] dark:shadow-[0_0_0_1px_oklch(1_0_0/0.1)]', BOX[size], ROUND[size], className)}>

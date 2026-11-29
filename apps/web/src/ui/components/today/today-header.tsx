@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { Flame } from 'lucide-react'
 import { formatNumber } from '@/domain/money'
 import { cn } from '@/ui/cn'
 import { SystemLabel } from '../card'
@@ -37,17 +36,16 @@ export function TodayHeader({ d }: { d: HeaderData }) {
       <div className="grid grid-cols-1 items-end gap-x-6 gap-y-3 grid-md:grid-cols-12">
         <div className="min-w-0 grid-md:col-[1/10]">
           <SystemLabel>{d.date}{suffix}</SystemLabel>
-          <h1 className="mt-1.5 font-display text-display text-ink">{d.greeting}, {d.name}.</h1>
+          <h1 className="mt-1.5 font-display text-display text-ink">{d.greeting}, {d.name}</h1>
           <InsightLine className="mt-2 max-w-[64ch]" peek={d.why ? { type: 'brief', id: 'today' } : undefined}>{d.line}</InsightLine>
         </div>
         <div className="min-w-0 grid-md:col-[10/13] grid-md:justify-self-end">
           <Link
             href="/you#streak"
-            className={cn(buttonLinkClass('inline-flex h-10 items-center gap-1.5 text-body'), 'grid-md:h-9')}
+            className={cn(buttonLinkClass('inline-flex h-10 items-baseline gap-1.5 text-body'), 'grid-md:h-9')}
             title={`${d.freezes ? `${d.freezes} ${d.freezes === 1 ? 'freeze' : 'freezes'} held. ` : ''}${d.xpToday ? `${formatNumber(d.xpToday)} XP today.` : ''}`.trim() || undefined}
           >
-            <Flame className={cn('size-4', current ? 'text-(--medal-gold)' : 'text-ink-3')} strokeWidth={1.5} aria-hidden />
-            {d.firstDay ? 'Check one thing off to start' : `${current}-day streak`}
+            {d.firstDay ? 'Check one thing off to start' : <><span className="num text-heading text-ink">{current}</span>day streak</>}
             <span className="sr-only">. {doneToday ? 'Kept today.' : 'Not kept yet today.'}{d.xpToday ? ` ${formatNumber(d.xpToday)} XP today.` : ''}</span>
           </Link>
         </div>

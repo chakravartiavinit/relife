@@ -1,13 +1,19 @@
 import { Wordmark } from '../logo'
 
-/** The page frame for what a visitor sees before signing in: a centred card on the page background. No dashboard data, ever. */
+/**
+ * The page frame for what a visitor sees before signing in: the wordmark on a ruled top line, then one left-aligned
+ * column on the page background, like the first page of a notebook. No dashboard data, ever.
+ */
 export function BareShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden px-4 py-10">
-      <div aria-hidden className="halftone inset-y-0 right-0 -z-10 w-2/3" style={{ '--tone': 'var(--pill)' } as React.CSSProperties} />
-      <div className="flex w-full max-w-[440px] flex-col items-center gap-6">
-        <Wordmark className="h-9" />
-        <div className="w-full rounded-xl bg-surface p-6 shadow-2 sm:p-7">{children}</div>
+    <main className="flex min-h-dvh flex-col">
+      <header className="border-b border-divider">
+        <div className="mx-auto flex h-16 w-full max-w-[1040px] items-center px-5 sm:px-10">
+          <Wordmark className="h-7" />
+        </div>
+      </header>
+      <div className="mx-auto w-full max-w-[1040px] flex-1 px-5 py-10 sm:px-10 sm:py-16">
+        <div className="w-full max-w-[440px]">{children}</div>
       </div>
     </main>
   )

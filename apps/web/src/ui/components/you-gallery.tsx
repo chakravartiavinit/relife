@@ -4,7 +4,7 @@ import { AchievementsBoard } from './achievements-board'
 import type { BoardItem } from './achievement-parts'
 import { CloseToUnlocking } from './close-to-unlocking'
 import { CharacterSheet } from './hud'
-import { AchievementsGlance, ConsistencyGlance, XpGlance } from './progress-glance'
+import { AchievementsGlance, ConsistencyGlance, GlanceRow, XpGlance } from './progress-glance'
 import { TitleTrack } from './xp'
 import { XpMix } from './xp-blocks'
 
@@ -53,11 +53,15 @@ export function YouGallery() {
         <div className="lg:col-span-2"><Sub title="Character sheet"><CharacterSheet s={SUMMARY} name="Aarav" streak={STREAK} freezes={2} today={TODAY}><TitleTrack level={SUMMARY.level} titles={TITLES} /></CharacterSheet></Sub></div>
         <Sub title="Next unlocks (level first, then the closest)"><CloseToUnlocking items={BOARD} level={{ level: 25, toGo: 210, progress: 0.86, title: 'Ascendant', when: 'Tomorrow', pace: 'about a day' }} /></Sub>
       </div>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Sub title="Achievements"><AchievementsGlance items={BOARD} today={TODAY} yesterday={addDays(TODAY, -1)} /></Sub>
-        <Sub title="Consistency (14 days)"><ConsistencyGlance data={CONSISTENCY} /></Sub>
-        <Sub title="XP (30 days)"><XpGlance days={XP_DAYS} /></Sub>
-      </div>
+      <Sub title="At a glance (achievements, consistency and XP in one ruled card)">
+        <div className="@container">
+          <GlanceRow>
+            <AchievementsGlance items={BOARD} today={TODAY} yesterday={addDays(TODAY, -1)} />
+            <ConsistencyGlance data={CONSISTENCY} />
+            <XpGlance days={XP_DAYS} />
+          </GlanceRow>
+        </div>
+      </Sub>
       <div className="grid gap-6 lg:grid-cols-2">
         <Sub title="Achievements grid (a fold's body)"><div className="rounded-lg bg-surface px-5 py-4 shadow-1"><AchievementsBoard items={BOARD} /></div></Sub>
         <Sub title="Where XP comes from (a fold's body)"><div className="rounded-lg bg-surface p-5 shadow-1"><XpMix mix={MIX} /></div></Sub>

@@ -1,15 +1,16 @@
 import type { MoneyView } from '@/core/today'
 import { cn } from '@/ui/cn'
+import { SectionLabel } from '../card'
 import { Fold } from '../fold'
-import { StatCard } from '../stat-card'
 import { StatusRow } from '../status-row'
+import { StatusWord } from '../status-word'
 
 const money = (name: string) => ({ of: 'merchant', name }) as const
 
 /**
- * Money today as one stat card: what was spent against a usual day, with the latest payment's logo in the label. The
- * payments and what renews this week fold under it (each payment opens its Peek, an uncategorised one says so, one
- * typed into Capture is tagged).
+ * Money today as a ruled section: what was spent against a usual day as the block's one figure, under a `Spent today`
+ * rule with its status word. The payments and what renews this week fold under it (each payment opens its Peek, an
+ * uncategorised one says so, one typed into Capture is tagged).
  */
 export function MoneyToday({ v, className }: { v: MoneyView; className?: string }) {
   const count = v.payments.length + v.more
@@ -18,12 +19,11 @@ export function MoneyToday({ v, className }: { v: MoneyView; className?: string 
   const renews = soon.length ? `${soon[0].name} renews ${soon[0].when.toLowerCase()}` : v.renewals.length ? `${v.renewals.length} renew${v.renewals.length === 1 ? 's' : ''} this week` : 'nothing renews this week'
   const title = count ? `${count} payment${count === 1 ? '' : 's'}` : 'No payments yet'
   return (
-    <StatCard
-      label="Spent today" color="var(--cat-wealth)" picture={last ? money(last.logo) : undefined} status={v.status} figure={v.total}
-      note={v.versus ? <span className={cn(v.versus.bad && 'font-medium text-bad-ink')}>{v.versus.text}</span> : undefined}
-      className={className}
-    >
-      <div className="mt-2 border-t border-divider pt-1">
+    <section aria-labelledby="money-today" className={cn('flex flex-col gap-2', className)}>
+      <SectionLabel rule id="money-today" action={v.status ? <StatusWord status={v.status} /> : undefined}>Spent today</SectionLabel>
+      <p className="font-display text-figure text-ink">{v.total}</p>
+      {v.versus ? <p className={cn('text-small text-ink-3', v.versus.bad && 'font-medium text-bad-ink')}>{v.versus.text}</p> : null}
+      <div className="mt-1 border-t border-divider pt-1">
         <Fold title={title} summary={`${last ? `${last.name}${count > 1 ? ` and ${count - 1} more` : ''} · ` : ''}${renews}`}>
           {count ? (
             <ul className="pb-1">
@@ -54,6 +54,6 @@ export function MoneyToday({ v, className }: { v: MoneyView; className?: string 
           ) : <p className="pb-2 text-small text-ink-3">Nothing renews in the next 7 days.</p>}
         </Fold>
       </div>
-    </StatCard>
+    </section>
   )
 }

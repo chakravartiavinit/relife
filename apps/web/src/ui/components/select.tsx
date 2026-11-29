@@ -152,7 +152,7 @@ export function Select({ value, defaultValue, onChange, name, id, disabled, clas
               onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !o.disabled) { e.preventDefault(); pick(o.value) } }}
               className={cn(
                 'flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] ps-2.5 pe-3 text-[13.5px] whitespace-nowrap outline-none transition-[background-color] duration-150',
-                'hover:bg-ink/[0.05] focus:bg-ink/[0.05] dark:hover:bg-white/[0.06] dark:focus:bg-white/[0.06]',
+                'hover:bg-ink/[0.06] focus:bg-ink/[0.06]',
                 on ? 'font-medium text-ink' : 'text-ink-2',
                 o.disabled && 'cursor-not-allowed opacity-40',
               )}

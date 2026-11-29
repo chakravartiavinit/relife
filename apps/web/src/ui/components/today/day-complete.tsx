@@ -29,22 +29,21 @@ export function DayComplete({ done, total, streak, xp, chests }: { done: number;
     <Card className="overflow-hidden p-5">
       {PIECES.map((p) => <span key={p.left} aria-hidden className="confetti" style={{ left: p.left, background: p.color, '--dx': p.dx, '--rot': p.rot, '--d': p.d } as React.CSSProperties} />)}
       <div className="flex items-center gap-3">
-        <span aria-hidden className="grid size-12 shrink-0 -rotate-[14deg] place-items-center overflow-hidden rounded-full bg-pill text-white shadow-[0_0_0_2px_var(--ink)]">
+        <span aria-hidden className="grid size-12 shrink-0 -rotate-[14deg] place-items-center overflow-hidden rounded-full bg-pill text-white ">
           <Check className="size-6 rotate-[14deg]" strokeWidth={3} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-heading text-ink">Day complete</h2>
+          <h2 className="font-display text-heading text-ink">Day complete</h2>
           <p className="text-small text-ink-3 tabular-nums">{done} of {total}{streak ? ` · streak now ${streak} ${streak === 1 ? 'day' : 'days'}` : ''}</p>
         </div>
-        {xp ? <span className="inline-flex h-8 shrink-0 items-center rounded-full px-3 text-small font-medium text-ink tabular-nums" style={{ background: 'color-mix(in oklch, var(--medal-gold) 18%, transparent)' }}>+{xp} XP</span> : null}
+        {xp ? <span className="shrink-0 text-small font-medium text-ink tabular-nums">+{xp} XP</span> : null}
       </div>
       <Capsule value={done} max={total} size="md" color="var(--pill)" label="Done today" className="mt-4" />
       {chest ? (
         <button
           type="button"
           onClick={() => setOpening(true)}
-          className="mt-4 flex w-full items-center gap-3 rounded-md p-3 text-start transition-[scale] duration-150 ease-out-quint active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill"
-          style={{ background: `color-mix(in oklch, ${RARITY[chest.rarity].color} 12%, transparent)` }}
+          className="mt-4 flex w-full items-center gap-3 border-t border-divider pt-4 text-start transition-[scale] duration-150 ease-out-quint active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill"
         >
           <ChestArt rarity={chest.rarity} size={40} />
           <span className="min-w-0 flex-1">

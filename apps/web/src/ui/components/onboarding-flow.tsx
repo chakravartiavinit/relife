@@ -13,7 +13,7 @@ import { Button } from './button'
 import { Wordmark } from './logo'
 import { ThemeToggle } from './theme-toggle'
 import type { ConnectorItem } from './connector-market'
-import { Backdrop, SaveFile, SaveStrip } from './onboarding-preview'
+import { SaveFile, SaveStrip } from './onboarding-preview'
 import { StepAi, StepAreas, StepConnect, StepPack, StepRoutines, StepYou, type Ai, type Set } from './onboarding-steps'
 import { FOCUS, SWAP, stepMotion } from './onboarding-ui'
 import { AT, IMPROVE, LAST, MAX_IMPROVE, STEPS, canonTz, clamp, type Initial, type V } from './onboarding-data'
@@ -293,7 +293,6 @@ export function OnboardingFlow({ initial, templates, existing, timezones, curren
       {/* ── The save file, building itself ── */}
       <aside aria-label="Preview of your save file" className="relative hidden min-h-0 p-3 ps-0 lg:block">
         <div className="relative isolate h-full overflow-hidden rounded-[28px] bg-surface-2 shadow-inset">
-          <Backdrop />
           <div className="relative flex h-full flex-col items-center overflow-y-auto px-8 py-10 [scrollbar-width:none]">
             <div className="my-auto flex w-full justify-center">
               <SaveFile v={v} step={i} picks={picks} routines={routines} starters={starters} sources={rows} pack={pack} ai={{ choice: keptLocal ? 'local' : v.aiChoice ?? (ai?.ready ? null : 'local'), connected: ai?.ready ? ai.model : null, local: keptLocal ? { ok: true, state: ai?.local?.state === 'no-model' ? 'no-model' : 'down', model: ai!.model!.slice('local:'.length), url: '', ms: 0 } : local }} />
@@ -306,40 +305,42 @@ export function OnboardingFlow({ initial, templates, existing, timezones, curren
 }
 
 /**
- * The six steps as labelled capsules. Finished ones jump back. Below `sm` six labels don't fit side by side, so the
- * capsules go bare and one line under them names the step you are on.
+ * The six steps as one continuous bar with their names under it. The bar fills to the end of the step you are on;
+ * finished steps jump back. Below `sm` six names don't fit side by side, so the buttons become bare hit areas over the
+ * bar and one line under it names the step you are on.
  */
 export function Rail({ current, onJump }: { current: number; onJump: (k: number) => void }) {
   return (
     <>
-    <ol aria-label="Setup steps" className="grid grid-cols-6 gap-1.5">
-      {STEPS.map((s, k) => {
-        const state = k < current ? 'done' : k === current ? 'now' : 'next'
-        return (
-          <li key={s.key} className="min-w-0">
-            <button type="button" disabled={state !== 'done'} onClick={() => onJump(k)}
-              aria-current={state === 'now' ? 'step' : undefined}
-              aria-label={`Step ${k + 1} of ${STEPS.length}: ${s.label}${state === 'done' ? ' (done, go back)' : state === 'now' ? ' (current)' : ''}`}
-              className="group flex w-full min-w-0 flex-col gap-2 rounded-md pt-2 pb-1 text-start max-sm:py-3 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill">
-              <span className="relative block h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.08] dark:bg-white/[0.1]">
-                {/* Slides instead of scaling, so the round end stays round. */}
-                <span className={cn(
-                  'absolute inset-0 rounded-full transition-[translate,background-color,opacity] duration-300 ease-[var(--ease-out-strong)] motion-reduce:transition-none group-enabled:group-hover:opacity-60',
-                  // Every step reached is capsule blue, as drawn; the one you are on is also bold below.
-                  state === 'next' ? '-translate-x-[101%]' : 'translate-x-0', 'bg-pill',
-                )} />
-              </span>
-              <span className={cn('flex min-w-0 items-center gap-1 text-caption transition-[color] duration-150 max-sm:hidden',
-                state === 'now' ? 'font-medium text-ink' : state === 'done' ? 'text-ink-2 group-hover:text-ink' : 'text-ink-3')}>
-                {state === 'done' ? <Check aria-hidden className="size-3 shrink-0" strokeWidth={2.5} /> : null}
-                <span className="truncate">{s.label}</span>
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ol>
-    <p aria-hidden className="mt-1 text-caption text-ink-2 sm:hidden"><span className="font-medium text-ink">{STEPS[current]?.label}</span> · step {current + 1} of {STEPS.length}</p>
+    <div className="relative">
+      <div aria-hidden className="h-1 overflow-hidden rounded-full bg-ink/[0.08]">
+        {/* Slides instead of scaling, so the round end stays round. */}
+        <span
+          className="block size-full rounded-full bg-pill transition-[translate] duration-300 ease-[var(--ease-out-strong)] motion-reduce:transition-none"
+          style={{ translate: `${((current + 1) / STEPS.length - 1) * 100}% 0` }}
+        />
+      </div>
+      <ol aria-label="Setup steps" className="grid grid-cols-6 gap-1.5 max-sm:absolute max-sm:inset-x-0 max-sm:-top-3 max-sm:h-7 sm:mt-1">
+        {STEPS.map((s, k) => {
+          const state = k < current ? 'done' : k === current ? 'now' : 'next'
+          return (
+            <li key={s.key} className="min-w-0">
+              <button type="button" disabled={state !== 'done'} onClick={() => onJump(k)}
+                aria-current={state === 'now' ? 'step' : undefined}
+                aria-label={`Step ${k + 1} of ${STEPS.length}: ${s.label}${state === 'done' ? ' (done, go back)' : state === 'now' ? ' (current)' : ''}`}
+                className="group flex w-full min-w-0 rounded-md py-2 text-start max-sm:h-7 max-sm:py-0 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill">
+                <span className={cn('flex min-w-0 items-center gap-1 text-caption transition-[color] duration-150 max-sm:hidden',
+                  state === 'now' ? 'font-medium text-ink' : state === 'done' ? 'text-ink-2 group-hover:text-ink' : 'text-ink-3')}>
+                  {state === 'done' ? <Check aria-hidden className="size-3 shrink-0" strokeWidth={2.5} /> : null}
+                  <span className="truncate">{s.label}</span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+    <p aria-hidden className="mt-2 text-caption text-ink-2 sm:hidden"><span className="font-medium text-ink">{STEPS[current]?.label}</span> · step {current + 1} of {STEPS.length}</p>
     </>
   )
 }

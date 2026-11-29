@@ -10,15 +10,15 @@ class ThemeColor(val light: Color, val dark: Color) {
 }
 
 object Tokens {
-    val bg = ThemeColor(Color(0xFFFAF9F7), Color(0xFF141412))  // flat warm grey paper (hue 85, chroma under 0.006)
-    val surface = ThemeColor(Color(0xFFFEFEFD), Color(0xFF1C1B19))
-    val surface2 = ThemeColor(Color(0xFFF4F3F0), Color(0xFF242321))  // wells, tracks
-    val surface3 = ThemeColor(Color(0xFFE9E8E5), Color(0xFF2F2E2C))  // hover on surface-2
-    val ink = ThemeColor(Color(0xFF171614), Color(0xFFF1F0EE))  // wordmark black, warm
-    val ink2 = ThemeColor(Color(0xFF4E4D49), Color(0xFFBFBDBA))  // secondary text, 8.0:1 on bg
-    val ink3 = ThemeColor(Color(0xFF6D6C68), Color(0xFF9D9B97))  // tertiary text, 4.7:1 on surface-2, 5.0:1 on bg
-    val hairline = ThemeColor(Color(0x1C171614), Color(0x1AFFFFFF))
-    val divider = ThemeColor(Color(0x12171614), Color(0x11FFFFFF))
+    val bg = ThemeColor(Color(0xFFF8F7F4), Color(0xFF1F1E1C))  // Graphite 50 paper (light), Graphite 900 slate (dark)
+    val surface = ThemeColor(Color(0xFFFCFCFB), Color(0xFF272624))  // light: 50 lifted toward white; dark: 800 at 30% into 900
+    val surface2 = ThemeColor(Color(0xFFECEBE8), Color(0xFF2E2D2B))  // wells, tracks: Graphite 100 (light); 800 at 55% into 900 (dark)
+    val surface3 = ThemeColor(Color(0xFFD9D7D4), Color(0xFF3B3A38))  // hover on surface-2: Graphite 200 (light), Graphite 800 (dark)
+    val ink = ThemeColor(Color(0xFF1F1E1C), Color(0xFFECEBE8))  // Graphite 900 (light), Graphite 100 (dark)
+    val ink2 = ThemeColor(Color(0xFF535250), Color(0xFFBFBDBB))  // secondary text: Graphite 700 (light), 300 (dark); 7.3:1 and 8.9:1 on bg
+    val ink3 = ThemeColor(Color(0xFF63625F), Color(0xFFA3A19F))  // tertiary text: 600/700 mix (light), Graphite 400 (dark); 5.1:1 and 5.3:1 on surface-2
+    val hairline = ThemeColor(Color(0x241F1E1C), Color(0x1CF8F7F4))
+    val divider = ThemeColor(Color(0x1A1F1E1C), Color(0x12F8F7F4))
     val pill = ThemeColor(Color(0xFF4495E2), Color(0xFF5AA3EC))  // #4A9BE8 the logo's capsule blue: fills, focus ring
     val pillInk = ThemeColor(Color(0xFF256BB1), Color(0xFF7DBDFA))  // text-safe blue, 5.5:1 on surface
     val pillWash = ThemeColor(Color(0x124495E2), Color(0x1F5AA3EC))
@@ -45,9 +45,9 @@ object Tokens {
     val catWealth = ThemeColor(Color(0xFF9A6B13), Color(0xFFBE8832))
     val catHobbies = ThemeColor(Color(0xFF3A8F42), Color(0xFF61B565))
     val catRelationships = ThemeColor(Color(0xFF008288), Color(0xFF38ABB1))
-    val glass = ThemeColor(Color(0x9EFEFEFD), Color(0x9E1C1B19))
-    val scrim = ThemeColor(Color(0x52171614), Color(0x8C000000))
-    val imgOutline = ThemeColor(Color(0x1A000000), Color(0x1AFFFFFF))
+    val glass = ThemeColor(Color(0xDBFCFCFB), Color(0xDB272624))
+    val scrim = ThemeColor(Color(0x521F1E1C), Color(0x990C0B09))
+    val imgOutline = ThemeColor(Color(0x1A1F1E1C), Color(0x1AF8F7F4))
 
     val radiusXs = 4.dp
     val radiusSm = 6.dp

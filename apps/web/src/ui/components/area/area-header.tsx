@@ -57,7 +57,7 @@ async function AreaLevel({ def }: { def: AreaDef }) {
         <span className="text-label text-ink">Level {a.level}</span>
         <span className="truncate">{formatNumber(toNext)} XP to Lv {a.level + 1}</span>
       </div>
-      <LevelBar value={a.progress} max={1} size="md" segments={20} color={def.color} label={`${def.title} level progress`} className="mt-1.5" />
+      <LevelBar value={a.progress} max={1} size="md" color={def.color} label={`${def.title} level progress`} className="mt-1.5" />
     </div>
   )
 }

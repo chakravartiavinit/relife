@@ -37,12 +37,13 @@ npm workspaces (no Turborepo). Run everything from the repo root; root scripts d
   Navigation data (`NAV`, `isActive`) lives in `apps/web/src/ui/components/nav.tsx`; the shell is in `apps/web/src/ui/components/shell/`: a
   collapsible desktop `Sidebar` (240px, or a 72px icon rail; the choice is stored in `localStorage` `relife:sidebar`
   and put on `<html data-sidebar>` before paint by `sidebar-script.ts`; the `rail:` variant lays the same elements out as a rail,
-  ⌘\ toggles it with no animation and the collapse button eases the width). Each destination is one 34px row with its 3D
-  picture (`NavItem.picture`, Fluent 3D emoji in `public/routines`) and today's status from `rowStatus` (`nav-status.ts`): Today
-  "5 of 11", areas "N left" or a check, Coach the count; the rail shows a ring or check on the picture and a tooltip. The foot has the You
-  card (`sidebar-profile.tsx`, segmented XP `LevelBar`), the labelled sync line, the theme toggle and the collapse button.
-  The phone has the `PhoneTopBar` (wordmark, sync dot, level avatar) and `TabBar` (pictures, a raised `+` that opens Capture,
-  Life opens a tray of the areas with today's state). The desktop `TopBar` is the breadcrumb from `trail()` and the Capture field only.
+  ⌘\ toggles it with no animation and the collapse button eases the width). Each destination is one 34px row with its line
+  glyph (`NavItem.icon`, lucide, stroke 1.5, ink-3 and ink when active) and today's status from `rowStatus` (`nav-status.ts`): Today
+  "5 of 11", areas "N left" or a check, Coach the count; the rail shows a ring or check on the glyph and a tooltip. The foot has the You
+  row (`sidebar-profile.tsx`, XP `LevelBar`) above a hairline, the labelled sync line, the theme toggle and the collapse button.
+  The phone has the `PhoneTopBar` (wordmark, sync dot, level avatar) and `TabBar` (glyphs, an ink `+` that opens Capture,
+  Life opens a tray of the areas with today's state). The desktop `TopBar` (56px, `--topbar-h`, opaque with a hairline baseline) is the
+  breadcrumb from `trail()` on the left and the Capture field on the right.
   Everything the shell shows besides the page (Coach count, sync, level, `today` and per-area `areaCounts`, where a skipped routine counts as closed) comes from
   `loadShellStatus` in `apps/web/src/core/shell.ts`: one SQL statement plus `xpLevel` and `buildDayPlan`, wrapped in React `cache`,
   read by each piece in its own Suspense island (`shell-status.tsx`; rows render without status while it loads). The needs-you
@@ -156,9 +157,14 @@ npm workspaces (no Turborepo). Run everything from the repo root; root scripts d
   what is left (it counts any connected data source, so the Connect step feeds it). "Skip for now" saves a name and region if
   they are filled, then does the same. Today redirects here until `profile.onboardedAt` is set; "Run setup again" (Settings)
   sends only what was changed. `/dev/ui` "Setup" draws every step and the preview from fixtures.
-- Look ("ReLife capsule"): ink black, white and the logo's capsule blue, light-first. The signature shapes are
-  `CapsuleIcon` (`capsule-icon.tsx`, the tilted pill from the logo, for areas and avatars), `SystemLabel` (the sentence-case
-  label with an area dot in `card.tsx`) and the `.halftone` dot texture in header corners. No other decorative textures.
+- Look ("Graphite"): one warm neutral ramp, Graphite 50–900 (`#F8F7F4` … `#1F1E1C`), for paper in light mode and slate in
+  dark mode (role mapping in `packages/tokens/tokens.json` notes), with the logo's capsule blue as the one accent (focus, the
+  selected thing, the primary fill). Depth comes from surface steps and hairlines; no glass, washes, glows or textures.
+  The signature shapes are `CapsuleIcon` (`capsule-icon.tsx`, the tilted pill from the logo, for avatars and the level) and
+  `SystemLabel` (the sentence-case label with an area dot in `card.tsx`). Areas and destinations draw their line glyph
+  (`Picture of="area"|"nav"`, `type: 'glyph'`); routines, hobbies, categories and connectors keep their pictures, which are content.
+  Progress is a continuous bar (`LevelBar`, `Capsule`, `Bar`), never beads. Prefer ruled sections (`SectionLabel rule`, rows with
+  `divide-y divide-divider`) to cards; never nest a `Card` in a `Card`.
 - Type (T1 "Field notebook"): Fraunces (`font-display`, SOFT 50, WONK 0, opsz auto; 400/500) for page titles, card titles and
   one standalone figure; Hanken Grotesk (400/500/600, tabular figures) for everything else and every number in a row or column
   (`num`). No mono face is loaded (`font-mono` is the system one, for codes). The scale lives in `globals.css`: `text-display`

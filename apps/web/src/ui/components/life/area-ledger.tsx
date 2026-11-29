@@ -4,34 +4,38 @@ import { BALANCE_XP } from '@/core/xp'
 import { balanceStatus, joinNames } from '@/domain/life-status'
 import type { Week } from '@/domain/life-week'
 import { formatNumber } from '@/domain/money'
-import { Card, Skeleton } from '../card'
+import { cn } from '../../cn'
+import { Skeleton } from '../card'
 import { Fold } from '../fold'
 import { StatCard } from '../stat-card'
 import { StatusRow } from '../status-row'
-import { RowSkeleton } from './area-row'
+import { LEDGER_COLS, RowSkeleton } from './area-row'
 
 /**
- * "This week, area by area": the card around the area rows (see `AreaRow`) and Time. `children` are the rows; they
- * divide themselves.
+ * "This week, area by area": the ledger around the area rows (see `AreaRow`) and Time. A heading, a column head and the
+ * rows, which divide themselves. Not a card: the page is the paper.
  */
 export function AreaLedger({ children }: { children: React.ReactNode }) {
   return (
-    <Card aria-labelledby="ledger-h" className="px-5 py-5 grid-md:px-6">
+    <section aria-labelledby="ledger-h" className="@container">
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 id="ledger-h" className="font-display text-heading text-ink">This week, area by area</h2>
         <p className="text-caption text-ink-3">Last 7 days against the 4 before</p>
       </header>
-      <div className="mt-3">{children}</div>
-    </Card>
+      <div aria-hidden className={cn('mt-4 hidden items-center gap-x-3 border-b border-divider pb-2 text-caption text-ink-3 @md:grid', LEDGER_COLS)}>
+        <span className="col-span-2">Area</span><span>Level</span><span className="justify-self-end">Status</span><span />
+      </div>
+      <div className="@max-md:mt-3">{children}</div>
+    </section>
   )
 }
 
 export function LedgerSkeleton({ rows = 7 }: { rows?: number }) {
   return (
-    <Card aria-busy className="px-5 py-5 grid-md:px-6">
+    <div aria-busy>
       <Skeleton className="h-6 w-64" />
-      <div className="mt-3 flex flex-col gap-2">{Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}</div>
-    </Card>
+      <div className="mt-4 flex flex-col gap-2">{Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}</div>
+    </div>
   )
 }
 
@@ -52,8 +56,9 @@ export function WeekBalance({ week }: { week: Week }) {
   const top = [...week.rows].sort((a, b) => b.xp - a.xp)[0]
   const all = week.areaCount > 0 && week.areasHit === week.areaCount
   return (
+    <div className="border-t border-divider pt-4">
     <StatCard
-      label="Areas with XP this week" color="var(--pill)" status={balanceStatus({ hit: week.areasHit, count: week.areaCount, elapsed })}
+      bare label="Areas with XP this week" color="var(--pill)" status={balanceStatus({ hit: week.areasHit, count: week.areaCount, elapsed })}
       figure={<>{week.areasHit} of {week.areaCount}</>}
       note={all ? `Every area earned XP: the +${BALANCE_XP} XP balance bonus is yours.` : `${missing.length ? `${joinNames(missing)} next. ` : ''}All ${week.areaCount} by Sunday earns +${BALANCE_XP} XP.`}
     >
@@ -75,5 +80,6 @@ export function WeekBalance({ week }: { week: Week }) {
         </Fold>
       </div>
     </StatCard>
+    </div>
   )
 }

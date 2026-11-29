@@ -7,13 +7,13 @@ import { pictureSpec, type PictureRef, type PictureSpec } from './picture'
 const spec = (r: PictureRef) => pictureSpec(r)
 const src = (s: PictureSpec) => ('src' in s ? s.src : null)
 
-test('areas and destinations resolve to the nav pictures, by key, label or href', () => {
-  assert.deepEqual(spec({ of: 'area', to: 'health' }), { type: 'art', src: '/routines/heart.png' })
-  assert.equal(src(spec({ of: 'nav', to: 'Wealth' })), '/routines/money.png')
-  assert.equal(src(spec({ of: 'nav', to: '/time' })), '/routines/phone.png')
-  assert.equal(src(spec({ of: 'area', to: 'relationships' })), '/routines/people.png')
-  assert.equal(src(spec({ of: 'nav', to: '/' })), '/routines/sunrise.png')
-  assert.deepEqual(spec({ of: 'nav', to: 'You' }), { type: 'letter', name: 'You' })
+test('areas and destinations resolve to their nav glyph, by key, label or href', () => {
+  assert.deepEqual(spec({ of: 'area', to: 'health' }), { type: 'glyph', href: '/health', color: 'var(--cat-health)' })
+  assert.deepEqual(spec({ of: 'nav', to: 'Wealth' }), { type: 'glyph', href: '/wealth', color: 'var(--cat-wealth)' })
+  assert.deepEqual(spec({ of: 'area', to: 'relationships' }), { type: 'glyph', href: '/people', color: 'var(--cat-relationships)' })
+  assert.deepEqual(spec({ of: 'nav', to: '/' }), { type: 'glyph', href: '/' })
+  assert.deepEqual(spec({ of: 'nav', to: 'You' }), { type: 'glyph', href: '/you' })
+  assert.deepEqual(spec({ of: 'area', to: 'gardening' }), { type: 'letter', name: 'gardening' })
 })
 
 test('routines, trackers and hobbies use the routine and hobby art', () => {
@@ -62,7 +62,6 @@ test('coins, devices, medals and library items', () => {
 
 test('every shipped path a rule can return exists in public/', () => {
   const refs: PictureRef[] = [
-    ...['/', '/life', '/health', '/mind', '/skills', '/wealth', '/hobbies', '/people', '/time', '/plan', '/coach'].map((to) => ({ of: 'nav' as const, to })),
     ...['Food delivery', 'Groceries', 'Personal care', 'Health', 'Rent', 'Shopping', 'Subscriptions', 'Bills', 'Transfers', 'Investments', 'Travel', 'Transport', 'Entertainment', 'Dairy & eggs', 'Other'].map((name) => ({ of: 'category' as const, name })),
     ...['telegram', 'anthropic', 'openai', 'google', 'openrouter', 'local', 'laptop'].map((id) => ({ of: 'provider' as const, id })),
     { of: 'device', name: 'phone' }, { of: 'device', name: 'laptop' },

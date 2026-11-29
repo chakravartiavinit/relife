@@ -275,7 +275,7 @@ function CategoryRail({ groups, active }: { groups: GroupView[]; active?: string
                   tabIndex={empty ? -1 : undefined}
                   className={cn(
                     'flex h-9 items-center gap-2.5 rounded-md px-2.5 text-small transition-[background-color,color,box-shadow,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-pill',
-                    on ? 'bg-surface font-medium text-ink shadow-1' : 'text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:hover:bg-white/[0.05]',
+                    on ? 'bg-surface font-medium text-ink shadow-1' : 'text-ink-2 hover:bg-ink/[0.05] hover:text-ink',
                     empty && 'pointer-events-none opacity-45',
                   )}
                 >
@@ -439,7 +439,7 @@ export function ConnectorDialog({ c, trigger }: { c: ConnectorItem; trigger: Rea
         // 1rem and pads 2rem) and scrolling inside the panel: a taller panel is centred past the top of the screen,
         // cutting off the header and the rounded corners.
         className="max-h-[calc(100dvh-6rem)] max-w-[500px] overflow-y-auto overscroll-contain border-0 bg-surface shadow-[inset_0_0_0_1px_var(--hairline)]"
-        backdropClassName="bg-[oklch(0.178_0_0/0.28)]"
+        backdropClassName="bg-scrim"
       >
         <div className="flex flex-col gap-5 p-6">
           <header className="flex items-center gap-4 pe-10">

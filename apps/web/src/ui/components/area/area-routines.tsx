@@ -3,7 +3,7 @@ import type { AreaDef } from '@/core/areas'
 import { loadDayPlan } from '@/core/day-plan'
 import type { User } from '@/core/user'
 import { Agenda, Goals } from '../agenda'
-import { Card, CardHeader } from '../card'
+import { SectionLabel } from '../card'
 import { NewScheduleButton } from '../forms/schedule-form'
 import { RoutinesCard } from '../category/routines-card'
 import { AreaKpiStrip } from './area-layout'
@@ -22,21 +22,18 @@ export async function TodayRoutines({ user, def, title = 'Today’s routines', c
   const total = rows.length + goals.length
   const done = rows.filter((r) => r.status === 'done').length + goals.filter((g) => g.value >= g.target).length
   return (
-    <Card className="flex flex-col">
-      <CardHeader
-        title={title}
-        description={total ? `${done} of ${total} done` : undefined}
-        action={<CardLink href={`/${def.slug}/routines`}>All routines</CardLink>}
-      />
+    <section aria-labelledby="today-routines" className="flex flex-col gap-3">
+      <SectionLabel rule id="today-routines" action={<CardLink href={`/${def.slug}/routines`}>All routines</CardLink>}>{title}</SectionLabel>
       {total ? (
         <>
-          {goals.length ? <div className={rows.length ? 'mb-5 border-b border-divider pb-5' : undefined}><Goals rows={goals} /></div> : null}
+          <p className="-mt-1 text-small text-ink-3 tabular-nums">{done} of {total} done</p>
+          {goals.length ? <div className={rows.length ? 'border-b border-divider pb-5' : undefined}><Goals rows={goals} /></div> : null}
           {rows.length ? <Agenda rows={rows} phoneOpen={compact ? 2 : undefined} /> : null}
         </>
       ) : (
-        <p className="text-small text-ink-3">Nothing due today. <Link href={`/${def.slug}/routines`} className="font-medium text-pill-ink hover:underline">See every routine</Link>.</p>
+        <p className="text-small text-ink-3">Nothing due today. <Link href={`/${def.slug}/routines`} className="font-medium text-ink-2 underline decoration-ink/30 underline-offset-4 hover:text-ink">See every routine</Link></p>
       )}
-    </Card>
+    </section>
   )
 }
 
