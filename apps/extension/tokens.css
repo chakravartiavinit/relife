@@ -2,15 +2,15 @@
 :root {
   color-scheme: light;
 
-  --bg: oklch(0.982 0.0025 85);  /* flat warm grey paper (hue 85, chroma under 0.006) */
-  --surface: oklch(0.997 0.0012 85);
-  --surface-2: oklch(0.963 0.003 85);  /* wells, tracks */
-  --surface-3: oklch(0.93 0.004 85);  /* hover on surface-2 */
-  --ink: oklch(0.2 0.004 85);  /* wordmark black, warm */
-  --ink-2: oklch(0.42 0.006 85);  /* secondary text, 8.0:1 on bg */
-  --ink-3: oklch(0.53 0.006 85);  /* tertiary text, 4.7:1 on surface-2, 5.0:1 on bg */
-  --hairline: oklch(0.2 0.004 85 / 0.11);
-  --divider: oklch(0.2 0.004 85 / 0.07);
+  --bg: oklch(0.976 0.0041 91);  /* Graphite 50 paper (light), Graphite 900 slate (dark) */
+  --surface: oklch(0.991 0.0013 106);  /* light: 50 lifted toward white; dark: 800 at 30% into 900 */
+  --surface-2: oklch(0.940 0.0042 91);  /* wells, tracks: Graphite 100 (light); 800 at 55% into 900 (dark) */
+  --surface-3: oklch(0.880 0.0046 78);  /* hover on surface-2: Graphite 200 (light), Graphite 800 (dark) */
+  --ink: oklch(0.235 0.0041 85);  /* Graphite 900 (light), Graphite 100 (dark) */
+  --ink-2: oklch(0.439 0.0035 85);  /* secondary text: Graphite 700 (light), 300 (dark); 7.3:1 and 8.9:1 on bg */
+  --ink-3: oklch(0.496 0.0049 91);  /* tertiary text: 600/700 mix (light), Graphite 400 (dark); 5.1:1 and 5.3:1 on surface-2 */
+  --hairline: oklch(0.235 0.0041 85 / 0.14);
+  --divider: oklch(0.235 0.0041 85 / 0.10);
   --pill: oklch(0.655 0.14 250);  /* #4A9BE8 the logo's capsule blue: fills, focus ring */
   --pill-ink: oklch(0.52 0.13 252);  /* text-safe blue, 5.5:1 on surface */
   --pill-wash: oklch(0.655 0.14 250 / 0.07);
@@ -37,19 +37,19 @@
   --cat-wealth: oklch(0.563 0.112 76.7);
   --cat-hobbies: oklch(0.58 0.14 145);
   --cat-relationships: oklch(0.55 0.1 200);
-  --glass: oklch(0.997 0.0012 85 / 0.62);
-  --scrim: oklch(0.2 0.004 85 / 0.32);
-  --img-outline: oklch(0 0 0 / 0.1);
+  --glass: oklch(0.991 0.0013 106 / 0.86);
+  --scrim: oklch(0.235 0.0041 85 / 0.32);
+  --img-outline: oklch(0.235 0.0041 85 / 0.1);
 
   /* Elevation: layered transparent shadows, no borders */
-  --elev-1: 0 0 0 1px oklch(0.2 0.004 85 / 0.11), 0 1px 2px oklch(0.2 0.004 85 / 0.05);
-  --elev-2: 0 0 0 1px oklch(0.2 0.004 85 / 0.11), 0 1px 2px oklch(0.2 0.004 85 / 0.05), 0 4px 12px -4px oklch(0.2 0.004 85 / 0.08);
-  --elev-3: 0 0 0 1px oklch(0.2 0.004 85 / 0.12), 0 16px 40px -12px oklch(0.2 0.004 85 / 0.18);
-  --elev-inset: inset 0 1px 2px oklch(0.2 0.004 85 / 0.06), inset 0 0 0 1px oklch(0.2 0.004 85 / 0.06);
+  --elev-1: 0 0 0 1px oklch(0.235 0.0041 85 / 0.10), 0 1px 2px oklch(0.235 0.0041 85 / 0.04);
+  --elev-2: 0 0 0 1px oklch(0.235 0.0041 85 / 0.10), 0 1px 2px oklch(0.235 0.0041 85 / 0.05), 0 4px 12px -6px oklch(0.235 0.0041 85 / 0.08);
+  --elev-3: 0 0 0 1px oklch(0.235 0.0041 85 / 0.12), 0 16px 40px -16px oklch(0.235 0.0041 85 / 0.2);
+  --elev-inset: inset 0 0 0 1px oklch(0.235 0.0041 85 / 0.08);
 
   /* Canvas and texture */
-  --canvas-wash: radial-gradient(1100px 520px at 85% -14%, oklch(0.9 0.06 248 / 0.5), transparent 70%);
-  --grain-opacity: 0.025;
+  --canvas-wash: none;  /* retired with the Graphite redesign: no color wash behind content */
+  --grain-opacity: 0;
 
   /* Motion */
   --ease-out-quint: cubic-bezier(0.2, 0, 0, 1);  /* UI state changes: hover, press, toggles */
@@ -60,15 +60,15 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: oklch(0.19 0.003 85);
-  --surface: oklch(0.222 0.003 85);
-  --surface-2: oklch(0.258 0.004 85);
-  --surface-3: oklch(0.30 0.004 85);
-  --ink: oklch(0.955 0.003 85);
-  --ink-2: oklch(0.80 0.005 85);
-  --ink-3: oklch(0.69 0.006 85);
-  --hairline: oklch(1 0 0 / 0.10);
-  --divider: oklch(1 0 0 / 0.065);
+  --bg: oklch(0.235 0.0041 85);
+  --surface: oklch(0.269 0.0039 85);
+  --surface-2: oklch(0.297 0.0038 85);
+  --surface-3: oklch(0.349 0.0037 85);
+  --ink: oklch(0.940 0.0042 91);
+  --ink-2: oklch(0.799 0.0036 68);
+  --ink-3: oklch(0.710 0.0037 68);
+  --hairline: oklch(0.976 0.0041 91 / 0.11);
+  --divider: oklch(0.976 0.0041 91 / 0.07);
   --pill: oklch(0.70 0.13 250);
   --pill-ink: oklch(0.78 0.11 248);
   --pill-wash: oklch(0.70 0.13 250 / 0.12);
@@ -91,17 +91,17 @@
   --cat-wealth: oklch(0.665 0.12 75);
   --cat-hobbies: oklch(0.7 0.14 145);
   --cat-relationships: oklch(0.68 0.1 200);
-  --glass: oklch(0.222 0.003 85 / 0.62);
-  --scrim: oklch(0 0 0 / 0.55);
-  --img-outline: oklch(1 0 0 / 0.1);
+  --glass: oklch(0.269 0.0039 85 / 0.86);
+  --scrim: oklch(0.15 0.004 85 / 0.6);
+  --img-outline: oklch(0.976 0.0041 91 / 0.1);
 
-  --elev-1: 0 0 0 1px oklch(1 0 0 / 0.10), 0 1px 2px oklch(0 0 0 / 0.3);
-  --elev-2: 0 0 0 1px oklch(1 0 0 / 0.10), 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 12px -4px oklch(0 0 0 / 0.45);
-  --elev-3: 0 0 0 1px oklch(1 0 0 / 0.10), 0 16px 40px -12px oklch(0 0 0 / 0.6);
-  --elev-inset: inset 0 1px 2px oklch(0 0 0 / 0.3), inset 0 0 0 1px oklch(1 0 0 / 0.05);
+  --elev-1: 0 0 0 1px oklch(0.976 0.0041 91 / 0.09);
+  --elev-2: 0 0 0 1px oklch(0.976 0.0041 91 / 0.10), 0 4px 12px -6px oklch(0.1 0 0 / 0.45);
+  --elev-3: 0 0 0 1px oklch(0.976 0.0041 91 / 0.12), 0 16px 40px -16px oklch(0.1 0 0 / 0.65);
+  --elev-inset: inset 0 0 0 1px oklch(0.976 0.0041 91 / 0.06);
 
-  --canvas-wash: radial-gradient(1100px 560px at 85% -14%, oklch(0.34 0.08 252 / 0.6), transparent 70%);
-  --grain-opacity: 0.05;
+  --canvas-wash: none;
+  --grain-opacity: 0;
 }
 
 /* Surfaces without the theme script (the extension) follow the system. */
@@ -109,15 +109,15 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --bg: oklch(0.19 0.003 85);
-    --surface: oklch(0.222 0.003 85);
-    --surface-2: oklch(0.258 0.004 85);
-    --surface-3: oklch(0.30 0.004 85);
-    --ink: oklch(0.955 0.003 85);
-    --ink-2: oklch(0.80 0.005 85);
-    --ink-3: oklch(0.69 0.006 85);
-    --hairline: oklch(1 0 0 / 0.10);
-    --divider: oklch(1 0 0 / 0.065);
+    --bg: oklch(0.235 0.0041 85);
+    --surface: oklch(0.269 0.0039 85);
+    --surface-2: oklch(0.297 0.0038 85);
+    --surface-3: oklch(0.349 0.0037 85);
+    --ink: oklch(0.940 0.0042 91);
+    --ink-2: oklch(0.799 0.0036 68);
+    --ink-3: oklch(0.710 0.0037 68);
+    --hairline: oklch(0.976 0.0041 91 / 0.11);
+    --divider: oklch(0.976 0.0041 91 / 0.07);
     --pill: oklch(0.70 0.13 250);
     --pill-ink: oklch(0.78 0.11 248);
     --pill-wash: oklch(0.70 0.13 250 / 0.12);
@@ -140,16 +140,16 @@
     --cat-wealth: oklch(0.665 0.12 75);
     --cat-hobbies: oklch(0.7 0.14 145);
     --cat-relationships: oklch(0.68 0.1 200);
-    --glass: oklch(0.222 0.003 85 / 0.62);
-    --scrim: oklch(0 0 0 / 0.55);
-    --img-outline: oklch(1 0 0 / 0.1);
+    --glass: oklch(0.269 0.0039 85 / 0.86);
+    --scrim: oklch(0.15 0.004 85 / 0.6);
+    --img-outline: oklch(0.976 0.0041 91 / 0.1);
 
-    --elev-1: 0 0 0 1px oklch(1 0 0 / 0.10), 0 1px 2px oklch(0 0 0 / 0.3);
-    --elev-2: 0 0 0 1px oklch(1 0 0 / 0.10), 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 12px -4px oklch(0 0 0 / 0.45);
-    --elev-3: 0 0 0 1px oklch(1 0 0 / 0.10), 0 16px 40px -12px oklch(0 0 0 / 0.6);
-    --elev-inset: inset 0 1px 2px oklch(0 0 0 / 0.3), inset 0 0 0 1px oklch(1 0 0 / 0.05);
+    --elev-1: 0 0 0 1px oklch(0.976 0.0041 91 / 0.09);
+    --elev-2: 0 0 0 1px oklch(0.976 0.0041 91 / 0.10), 0 4px 12px -6px oklch(0.1 0 0 / 0.45);
+    --elev-3: 0 0 0 1px oklch(0.976 0.0041 91 / 0.12), 0 16px 40px -16px oklch(0.1 0 0 / 0.65);
+    --elev-inset: inset 0 0 0 1px oklch(0.976 0.0041 91 / 0.06);
 
-    --canvas-wash: radial-gradient(1100px 560px at 85% -14%, oklch(0.34 0.08 252 / 0.6), transparent 70%);
-    --grain-opacity: 0.05;
+    --canvas-wash: none;
+    --grain-opacity: 0;
   }
 }

@@ -21,15 +21,15 @@ enum Tokens {
         })
     }
 
-    static let bg = dynamic(light: P3(0.9789, 0.9762, 0.9699), dark: P3(0.0794, 0.0772, 0.0722))  // flat warm grey paper (hue 85, chroma under 0.006)
-    static let surface = dynamic(light: P3(0.9973, 0.996, 0.993), dark: P3(0.1079, 0.1057, 0.1004))
-    static let surface2 = dynamic(light: P3(0.9545, 0.9513, 0.9438), dark: P3(0.1419, 0.1388, 0.1316))  // wells, tracks
-    static let surface3 = dynamic(light: P3(0.9125, 0.9083, 0.8984), dark: P3(0.1823, 0.1791, 0.1716))  // hover on surface-2
-    static let ink = dynamic(light: P3(0.0888, 0.086, 0.0791), dark: P3(0.944, 0.9409, 0.9333))  // wordmark black, warm
-    static let ink2 = dynamic(light: P3(0.3066, 0.3015, 0.2892), dark: P3(0.748, 0.743, 0.731))  // secondary text, 8.0:1 on bg
-    static let ink3 = dynamic(light: P3(0.4273, 0.4218, 0.4088), dark: P3(0.6141, 0.6082, 0.5943))  // tertiary text, 4.7:1 on surface-2, 5.0:1 on bg
-    static let hairline = dynamic(light: P3(0.0888, 0.086, 0.0791, 0.11), dark: P3(1, 1, 1, 0.1))
-    static let divider = dynamic(light: P3(0.0888, 0.086, 0.0791, 0.07), dark: P3(1, 1, 1, 0.065))
+    static let bg = dynamic(light: P3(0.9718, 0.9686, 0.9579), dark: P3(0.1205, 0.1175, 0.1102))  // Graphite 50 paper (light), Graphite 900 slate (dark)
+    static let surface = dynamic(light: P3(0.9885, 0.9885, 0.985), dark: P3(0.1523, 0.1492, 0.1421))  // light: 50 lifted toward white; dark: 800 at 30% into 900
+    static let surface2 = dynamic(light: P3(0.9249, 0.9217, 0.9108), dark: P3(0.1792, 0.1762, 0.169))  // wells, tracks: Graphite 100 (light); 800 at 55% into 900 (dark)
+    static let surface3 = dynamic(light: P3(0.8497, 0.8435, 0.8328), dark: P3(0.2309, 0.2279, 0.2206))  // hover on surface-2: Graphite 200 (light), Graphite 800 (dark)
+    static let ink = dynamic(light: P3(0.1205, 0.1175, 0.1102), dark: P3(0.9249, 0.9217, 0.9108))  // Graphite 900 (light), Graphite 100 (dark)
+    static let ink2 = dynamic(light: P3(0.3249, 0.3219, 0.3146), dark: P3(0.7471, 0.741, 0.7337))  // secondary text: Graphite 700 (light), 300 (dark); 7.3:1 and 8.9:1 on bg
+    static let ink3 = dynamic(light: P3(0.3875, 0.3843, 0.3735), dark: P3(0.6377, 0.6316, 0.6243))  // tertiary text: 600/700 mix (light), Graphite 400 (dark); 5.1:1 and 5.3:1 on surface-2
+    static let hairline = dynamic(light: P3(0.1205, 0.1175, 0.1102, 0.14), dark: P3(0.9718, 0.9686, 0.9579, 0.11))
+    static let divider = dynamic(light: P3(0.1205, 0.1175, 0.1102, 0.1), dark: P3(0.9718, 0.9686, 0.9579, 0.07))
     static let pill = dynamic(light: P3(0.3513, 0.577, 0.8634), dark: P3(0.4228, 0.6331, 0.9016))  // #4A9BE8 the logo's capsule blue: fills, focus ring
     static let pillInk = dynamic(light: P3(0.2251, 0.413, 0.6726), dark: P3(0.5456, 0.7363, 0.9616))  // text-safe blue, 5.5:1 on surface
     static let pillWash = dynamic(light: P3(0.3513, 0.577, 0.8634, 0.07), dark: P3(0.4228, 0.6331, 0.9016, 0.12))
@@ -56,9 +56,9 @@ enum Tokens {
     static let catWealth = dynamic(light: P3(0.5765, 0.4277, 0.1601), dark: P3(0.7143, 0.5417, 0.2605))
     static let catHobbies = dynamic(light: P3(0.3211, 0.5541, 0.2925), dark: P3(0.4613, 0.7014, 0.4301))
     static let catRelationships = dynamic(light: P3(0.1936, 0.5035, 0.5292), dark: P3(0.3572, 0.6603, 0.6858))
-    static let glass = dynamic(light: P3(0.9973, 0.996, 0.993, 0.62), dark: P3(0.1079, 0.1057, 0.1004, 0.62))
-    static let scrim = dynamic(light: P3(0.0888, 0.086, 0.0791, 0.32), dark: P3(0, 0, 0, 0.55))
-    static let imgOutline = dynamic(light: P3(0, 0, 0, 0.1), dark: P3(1, 1, 1, 0.1))
+    static let glass = dynamic(light: P3(0.9885, 0.9885, 0.985, 0.86), dark: P3(0.1523, 0.1492, 0.1421, 0.86))
+    static let scrim = dynamic(light: P3(0.1205, 0.1175, 0.1102, 0.32), dark: P3(0.046, 0.0433, 0.037, 0.6))
+    static let imgOutline = dynamic(light: P3(0.1205, 0.1175, 0.1102, 0.1), dark: P3(0.9718, 0.9686, 0.9579, 0.1))
 
     static let radiusXs: CGFloat = 4
     static let radiusSm: CGFloat = 6
