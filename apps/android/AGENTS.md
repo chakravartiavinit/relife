@@ -37,7 +37,8 @@ cd apps/android
   system property; there is no copy), plus `PairLinkTest`, `DaysTest` and `SyncRunnerTest`. When the contract changes,
   update `api/Models.kt` and the tests together.
 - Health Connect itself can only be tried on a device or an emulator with Health Connect and its test data app.
-- Gradle stays out of the pre-push hook; CI (`.github/workflows/android.yml`) runs it.
+- Gradle stays out of the pre-push hook; CI runs it (the `android` job in `.github/workflows/ci.yml`, gated by `ci-ok`).
+  The contract fixtures are a declared input of the unit tests, so a fixture change reruns them.
 
 ## Rules
 

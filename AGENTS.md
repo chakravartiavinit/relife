@@ -397,15 +397,17 @@ npm workspaces (no Turborepo). Run everything from the repo root; root scripts d
 - CI (GitHub Actions) runs the same checks on every PR, so a skipped hook is still caught:
   - `.github/workflows/ci.yml`: the pre-commit rules over the whole PR diff, tokens, brand, actionlint, typecheck,
     `npm test`, the PostgreSQL integration tests (`npm run test:integration -w apps/web` after `npm run mock:seed -- 42`),
-    `next build` for web and site, the extension pack, and `swift test` for ReLifeKit in a `swift:6.2` Linux container.
-    Make `ci-ok` the one required status check.
-  - `.github/workflows/android.yml`: `./gradlew testDebugUnitTest lintDebug assembleDebug` when `apps/android`, the contract
-    fixtures, tokens or brand change; an `android-v*` tag builds the signed release APK and attaches it to a GitHub release.
+    `next build` for web and site, the extension pack, `swift test` for ReLifeKit in a `swift:6.2` Linux container, and
+    the Android job (`./gradlew testDebugUnitTest lintDebug assembleDebug`, run when `.github/ci/touches.sh` finds a change
+    to `apps/android`, the contract fixtures, tokens, brand or CI). Make `ci-ok` the one required status check. Every PR
+    check lives in `ci.yml`: a path-filtered workflow cannot be required, so it could not block a merge.
+  - The hygiene range is the whole PR (`.github/ci/base-sha.sh`: the merge commit's first parent), never only the last push.
+  - `.github/workflows/android.yml`: an `android-v*` tag builds the signed release APK and attaches it to a GitHub release.
   - Every check must be able to fail. `npm run ci:selftest` (`.github/ci/selftest.test.mjs`, the `selftest` job) breaks
     each one on purpose in a throwaway copy of the tree and expects it to fail for that reason: the pre-commit rules,
     tokens, brand, the extension version, actionlint, typecheck, `npm test` (a new folder, a `.tsx` test, a file that
-    throws on import, a shared package), the integration wiring, the test gate, the clean-tree check, `ci-ok` and each
-    pre-push step. `CI_SELFTEST_NATIVE=1` adds the Swift and Gradle cases in Docker; the `mac` and `android` jobs run
+    throws on import, a shared package), the integration wiring, the test gate, the clean-tree check, the PR range, the
+    Android scope, `ci-ok` and each pre-push step. `CI_SELFTEST_NATIVE=1` adds the Swift and Gradle cases in Docker; the `mac` and `android` jobs run
     those natively. When you add a check, add a case that proves it fails.
   - `.github/ci/test-gate.mjs` wraps the test commands: it fails when no test ran, and `--no-skips` (the integration
     job) fails on any skipped test, so a missing `RELIFE_*_INTEGRATION` flag or a missing `pg_dump` cannot pass as

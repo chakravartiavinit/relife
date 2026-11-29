@@ -27,7 +27,7 @@ updates:
       actions:
         patterns: ['*']
 
-  # The Android app. Grouped like npm; Gradle is not part of the pre-push hook, so CI's android.yml is what checks these PRs.
+  # The Android app. Grouped like npm; Gradle is not part of the pre-push hook, so CI's android job (ci.yml) is what checks these PRs.
   - package-ecosystem: gradle
     directory: /apps/android
     schedule:

@@ -28,13 +28,14 @@ before(() => {
     mkdirSync(dirname(join(box, f)), { recursive: true })
     cpSync(join(repo, f), join(box, f))
   }
-  // Installed packages are shared, not copied. Workspace links in node_modules still point at the real packages,
-  // so a case that breaks a package runs that package's own script.
+  // Installed packages are shared, not copied. Workspace links in node_modules (@relife/contract, ...) still point at
+  // the REAL packages, not the copy: a case that breaks a package's exports for the apps that import it would not be
+  // seen. Cases that break a package run that package's own script instead.
   for (const d of ['.', ...['apps', 'packages'].flatMap((p) => readdirSync(join(repo, p)).map((n) => `${p}/${n}`))]) {
     if (existsSync(join(repo, d, 'node_modules')) && existsSync(join(box, d))) symlinkSync(join(repo, d, 'node_modules'), join(box, d, 'node_modules'))
   }
   cpSync(join(repo, '.env.example'), join(box, '.env')) // what CI does; the unit tests read ../../.env
-  git('init', '-q')
+  git('init', '-q', '-b', 'work')
   // The node_modules links are symlinks, which the `node_modules/` rule (folders only) does not ignore.
   appendFileSync(join(box, '.git/info/exclude'), 'node_modules\n')
   git('add', '-A')
@@ -53,6 +54,7 @@ function git(...args) {
 
 /** Back to the copy as it was before any case. */
 function fresh() {
+  git('checkout', '-q', '-f', 'work') // a case may have left a detached HEAD
   git('reset', '-q', '--hard', 'base')
   git('clean', '-qfd')
 }
@@ -81,7 +83,8 @@ function run(cmd, args, { cwd = '.', env = {}, input = '' } = {}) {
   delete base.DATABASE_URL
   // Set by this runner; a nested `node --test` that sees it runs no files and passes.
   delete base.NODE_TEST_CONTEXT
-  const r = spawnSync(cmd, args, { cwd: join(box, cwd), env: { ...base, ...env }, input, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+  // spawnSync blocks the event loop, so node:test's timeout cannot fire during it: the child gets its own limit.
+  const r = spawnSync(cmd, args, { cwd: join(box, cwd), env: { ...base, ...env }, input, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 14 * 60_000, killSignal: 'SIGKILL' })
   return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? r.error.message : ''}` }
 }
 
@@ -128,11 +131,11 @@ test('pre-commit: an env file in the diff fails', () => {
   fails(precommit(), /env files hold secrets/)
 })
 
-test('pre-commit: a file under data/ fails', () => {
+test('pre-commit: a file under data/ fails (by the data/ rule, not the *.key one)', () => {
   fresh()
-  write('data/secret.key', 'not a real key\n')
-  commit('data/secret.key')
-  fails(precommit(), /data\/secret\.key/)
+  write('data/notes.txt', 'not a real key\n')
+  commit('data/notes.txt')
+  fails(precommit(), /data\/notes\.txt: data\/ holds the encryption key/)
 })
 
 test('pre-commit: an iCloud duplicate fails', () => {
@@ -250,10 +253,10 @@ test('unit tests: a failing test in a shared package fails the root npm test', S
 test('integration wiring: an integration test the script would skip or never load fails npm test', () => {
   fresh()
   passes(run('npx', ['tsx', '--test', 'src/test-wiring.test.ts'], { cwd: 'apps/web' }))
-  const body = "import { test } from 'node:test'\ntest('x', { skip: process.env.RELIFE_ZZSELFTEST_INTEGRATION !== '1' }, () => {})\n"
+  const body = "import { test } from 'node:test'\ntest('x', { skip: process.env.RELIFE_ZZ_SELFTEST_INTEGRATION !== '1' }, () => {})\n"
   write('apps/web/src/core/zz.integration.test.ts', body)
   write('apps/web/src/zz-newdir/zz.integration.test.ts', body)
-  fails(run('npx', ['tsx', '--test', 'src/test-wiring.test.ts'], { cwd: 'apps/web' }), [/RELIFE_ZZSELFTEST_INTEGRATION/, /zz-newdir\/zz\.integration\.test\.ts/])
+  fails(run('npx', ['tsx', '--test', 'src/test-wiring.test.ts'], { cwd: 'apps/web' }), [/RELIFE_ZZ_SELFTEST_INTEGRATION/, /zz-newdir\/zz\.integration\.test\.ts/])
 })
 
 // --- the test gate (unit and integration jobs) -------------------------------------------------------------------
@@ -287,6 +290,68 @@ test('clean tree: a changed tracked file or a new untracked file fails', () => {
   fails(run('sh', ['.github/ci/assert-clean-tree.sh']), /generated-but-not-committed/)
 })
 
+// --- the PR range (hygiene) and the Android scope --------------------------------------------------------------
+
+const baseSha = (env) => run('sh', ['.github/ci/base-sha.sh'], { env })
+
+/** main tip B; a PR with c1 (adds a secret) then c2 (harmless); M is GitHub's merge commit of the PR into B. */
+function prWithEarlierSecret() {
+  fresh()
+  const B = git('rev-parse', 'HEAD').trim()
+  write('apps/web/.env.local', 'DATABASE_URL=postgres://example\n')
+  commit('apps/web/.env.local')
+  const c1 = git('rev-parse', 'HEAD').trim()
+  write('docs/selftest-note.md', 'unrelated\n')
+  commit()
+  const c2 = git('rev-parse', 'HEAD').trim()
+  git('checkout', '-q', '--detach', B)
+  git('merge', '-q', '--no-ff', '-m', 'merge', c2)
+  return { B, c1, c2 }
+}
+
+test('PR range: a pull_request compares against the base branch, not the previous push', () => {
+  const { B, c1 } = prWithEarlierSecret()
+  const r = baseSha({ EVENT: 'pull_request', BEFORE: c1 }) // a second push: before is the previous PR head
+  passes(r)
+  assert.equal(r.out.trim(), B, 'the range starts at the previous push, so the first push is never checked again')
+  // So the secret from the first push still fails hygiene after a harmless second push.
+  fails(run('sh', ['.githooks/pre-commit', `${r.out.trim()}...HEAD`]), /env files hold secrets/)
+})
+
+test('PR range: push uses before; a zero, missing or unknown before falls back to the parent; merge_group its base', () => {
+  const { B, c1 } = prWithEarlierSecret()
+  const parent = git('rev-parse', 'HEAD^1').trim()
+  assert.equal(baseSha({ EVENT: 'push', BEFORE: c1 }).out.trim(), c1)
+  assert.equal(baseSha({ EVENT: 'push', BEFORE: '0'.repeat(40) }).out.trim(), parent)
+  assert.equal(baseSha({ EVENT: 'push', BEFORE: '' }).out.trim(), parent)
+  assert.equal(baseSha({ EVENT: 'push', BEFORE: 'f'.repeat(40) }).out.trim(), parent)
+  assert.equal(baseSha({ EVENT: 'merge_group', MERGE_BASE_SHA: B }).out.trim(), B)
+})
+
+/** The regex the android job in ci.yml really uses. */
+function androidScope() {
+  const m = readFileSync(join(box, '.github/workflows/ci.yml'), 'utf8').match(/touches\.sh "\$base" '([^']+)'/)
+  assert.ok(m, 'the android job no longer calls touches.sh with a pattern')
+  return m[1]
+}
+
+test('android scope: app, fixture, token, brand and CI changes run the job; others skip it; a bad base fails', () => {
+  const touches = (base) => run('sh', ['.github/ci/touches.sh', base, androidScope()])
+  for (const f of ['apps/android/app/src/main/x.kt', 'packages/contract/fixtures/Hello.zz.json', 'packages/tokens/tokens.json', 'packages/brand/brand.json', '.github/ci/zz.sh']) {
+    fresh()
+    write(f, 'x\n')
+    commit()
+    const r = touches('HEAD~1')
+    assert.equal(r.code, 0, `${f} should run the android job:\n${r.out}`)
+  }
+  fresh()
+  write('docs/zz.md', 'x\n')
+  write('packages/contract/src/zz.ts', 'export {}\n')
+  commit()
+  assert.equal(touches('HEAD~1').code, 1, 'a docs or contract-source change should skip the android job')
+  assert.equal(touches('f'.repeat(40)).code, 2, 'an unknown base must fail, not skip')
+})
+
 // --- ci-ok: the one required check -------------------------------------------------------------------------------
 
 const ciOk = (needs, ...mayskip) => run('node', ['.github/ci/ci-ok.mjs', ...mayskip], { env: { NEEDS: JSON.stringify(needs) } })
@@ -310,6 +375,13 @@ function ungated(yml) {
   const needs = (yml.match(/^ {2}ci-ok:[\s\S]*?^ {4}needs: \[([^\]]*)\]/m)?.[1] ?? '').split(',').map((s) => s.trim())
   return jobs.filter((j) => j !== 'ci-ok' && !needs.includes(j))
 }
+
+test('only ci.yml runs on pull requests, so nothing that checks a PR sits outside ci-ok', () => {
+  fresh()
+  const dir = join(box, '.github/workflows')
+  const outside = readdirSync(dir).filter((f) => f !== 'ci.yml' && /^\s*pull_request\b/m.test(readFileSync(join(dir, f), 'utf8').split(/^jobs:/m)[0]))
+  assert.deepEqual(outside, [], 'move these checks into ci.yml (a path-filtered workflow cannot be a required check)')
+})
 
 test('ci-ok: waits for every job in ci.yml, and a new job left out is caught', () => {
   fresh()
@@ -400,11 +472,13 @@ test('mac: a contract fixture the Swift models do not know fails swift test', SL
   if (r) fails(r, /SelftestUnknown/)
 })
 
-test('android: a contract fixture the app reads going missing fails the unit tests', SLOW, (t) => {
+test('android: a contract fixture going missing after a passing run fails the unit tests (no stale result)', SLOW, (t) => {
   fresh()
-  rmSync(join(box, 'packages/contract/fixtures/Hello.self-host.json'))
-  const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', './gradlew --no-daemon --console=plain testDebugUnitTest 2>&1', ['-e', 'GRADLE_USER_HOME=/cache/gradle'])
-  if (r) fails(r, /ContractTest/)
+  const script = './gradlew --no-daemon --console=plain testDebugUnitTest || exit 99; rm ../../packages/contract/fixtures/Hello.self-host.json; ./gradlew --no-daemon --console=plain testDebugUnitTest 2>&1'
+  const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', script, ['-e', 'GRADLE_USER_HOME=/cache/gradle'])
+  if (!r) return
+  assert.notEqual(r.code, 99, `the first run, with every fixture, failed:\n${tail(r.out)}`)
+  fails(r, /ContractTest/)
 })
 
 test('android: a CI release build without the keystore refuses to sign with the debug key', SLOW, (t) => {

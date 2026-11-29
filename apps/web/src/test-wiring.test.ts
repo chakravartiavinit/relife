@@ -24,8 +24,8 @@ test('every *.integration.test.ts is loaded by test:integration', () => {
 })
 
 test('every RELIFE_*_INTEGRATION flag an integration test reads is set by test:integration', () => {
-  const read = new Set(files.flatMap((f) => readFileSync(f, 'utf8').match(/RELIFE_[A-Z]+_INTEGRATION/g) ?? []))
-  const set = new Set(integration.match(/RELIFE_[A-Z]+_INTEGRATION(?==1\b)/g) ?? [])
+  const read = new Set(files.flatMap((f) => readFileSync(f, 'utf8').match(/RELIFE_[A-Z_]+_INTEGRATION/g) ?? []))
+  const set = new Set(integration.match(/RELIFE_[A-Z_]+_INTEGRATION(?==1\b)/g) ?? [])
   assert.deepEqual([...read].filter((flag) => !set.has(flag)).sort(), [], `add FLAG=1 to "test:integration" in apps/web/package.json`)
 })
 
