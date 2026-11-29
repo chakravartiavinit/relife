@@ -22,7 +22,7 @@ import { InsightLine } from '@/ui/components/insight-line'
 import { LifeKpis, showUpStreak } from '@/ui/components/life-kpis'
 import { GridItem, PageGrid } from '@/ui/components/page-grid'
 import { PartyCard } from '@/ui/components/party/party-card'
-import { AchievementsGlance, ConsistencyGlance, XpGlance } from '@/ui/components/progress-glance'
+import { AchievementsGlance, ConsistencyGlance, GlanceRow, XpGlance } from '@/ui/components/progress-glance'
 import { HowXpWorks, RecentXp, recentXpSummary, XpMix, xpMixSummary } from '@/ui/components/xp-blocks'
 
 export const metadata: Metadata = { title: 'Progress' }
@@ -62,7 +62,7 @@ async function Progress() {
   const pace = paceWords(toGo, perDay)
   const level = { level: nextLevel, toGo, progress: s.progress, title, when: paceWhen(toGo, perDay), pace }
 
-  // The fold bodies are wide: each sits in the one card of folds below the glance cards. `id`s are what the glance links open.
+  // The fold bodies are wide: each sits in the one card of folds below the glance row. `id`s are what the glance links open.
   const row = 'border-b border-divider last:border-b-0'
   return (
     <PageGrid>
@@ -85,9 +85,13 @@ async function Progress() {
       </GridItem>
       <GridItem span={{ base: 12, lg: 4 }}><CloseToUnlocking items={items} level={level} /></GridItem>
 
-      <GridItem span={{ base: 4, lg: 4 }}><AchievementsGlance items={items} today={today} yesterday={addDays(today, -1)} /></GridItem>
-      <GridItem span={{ base: 4, lg: 4 }}><ConsistencyGlance data={consistency} /></GridItem>
-      <GridItem span={{ base: 8, lg: 4 }}><XpGlance days={xpDays.map((p) => ({ d: p.date, n: p.value ?? 0 }))} /></GridItem>
+      <GridItem>
+        <GlanceRow>
+          <AchievementsGlance items={items} today={today} yesterday={addDays(today, -1)} />
+          <ConsistencyGlance data={consistency} />
+          <XpGlance days={xpDays.map((p) => ({ d: p.date, n: p.value ?? 0 }))} />
+        </GlanceRow>
+      </GridItem>
 
       {/* Its own read, so a slow or failing party never holds up the rest of the page. No wrapper when nothing shows. */}
       <Suspense fallback={<GridItem><Skeleton className="h-[200px] rounded-lg" /></GridItem>}>
@@ -152,9 +156,7 @@ function ProgressSkeleton() {
       <GridItem><Skeleton className="h-6 w-2/3 max-w-[480px]" /></GridItem>
       <GridItem span={{ base: 12, lg: 8 }}><Skeleton className="h-[420px] rounded-lg" /></GridItem>
       <GridItem span={{ base: 12, lg: 4 }}><Skeleton className="h-[420px] rounded-lg" /></GridItem>
-      <GridItem span={{ base: 4, lg: 4 }}><Skeleton className="h-[140px] rounded-lg" /></GridItem>
-      <GridItem span={{ base: 4, lg: 4 }}><Skeleton className="h-[140px] rounded-lg" /></GridItem>
-      <GridItem span={{ base: 8, lg: 4 }}><Skeleton className="h-[140px] rounded-lg" /></GridItem>
+      <GridItem><Skeleton className="h-[236px] rounded-lg" /></GridItem>
       <GridItem><Skeleton className="h-[330px] rounded-lg" /></GridItem>
     </PageGrid>
   )

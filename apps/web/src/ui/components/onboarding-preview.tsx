@@ -15,9 +15,9 @@ import { cn } from '../cn'
 import { EASE_OUT, EASE_OUT_STRONG } from '@/ui/beui/lib/ease'
 import { AT, IMPROVE, city, firstName, litres, nfIN, toMin, type V } from './onboarding-data'
 
-// The right half of setup: the player's save file, filling in as they answer. Each step owns one part
-// of it; that part carries a capsule-blue ring while its step is open, and parts not reached yet hold a
-// quiet line saying what goes there.
+// The right half of setup: the player's save file, filling in as they answer, drawn as a notebook page: the name at
+// the top, then one ruled entry per part with its label in the margin. Each step owns one entry; that entry carries a
+// capsule-blue rule while its step is open, and entries not reached yet hold a quiet line saying what goes there.
 
 const SPRING = { type: 'spring', duration: 0.3, bounce: 0 } as const
 const appear = {
@@ -80,7 +80,7 @@ export function DayBar({ wake, sleep, compact }: { wake: string; sleep: string; 
   )
 }
 
-/** One part of the save file. `at` is the step that fills it. */
+/** One entry on the page: the label in the margin, the answer ruled beside it. `at` is the step that fills it. */
 function Part({ label, at, step, empty, children, fromPack }: {
   label: string; at: number; step: number; empty: string | null; children: React.ReactNode
   /** The starter pack filled this part in: a small "+ Pack" tag says so. */
@@ -89,26 +89,25 @@ function Part({ label, at, step, empty, children, fromPack }: {
   const now = step === at
   const ahead = step < at
   return (
-    // Concentric: radius 16 part, 12px padding, radius 4 inner bits.
     <section aria-label={label} data-now={now || undefined}
-      className={cn('relative rounded-[16px] p-3 transition-[background-color,box-shadow,opacity] duration-300 ease-[var(--ease-out-strong)]',
-        now ? 'bg-pill-wash shadow-[0_0_0_1.5px_var(--pill)]' : 'bg-transparent', ahead && 'opacity-60')}>
-      <p className="mb-2 flex items-center justify-between gap-2 text-small font-medium text-ink-3">
-        {label}
-        <span className="flex items-center gap-1.5">
-          {fromPack && !empty ? <span className="text-label text-pill-ink">+ Pack</span> : null}
-          <AnimatePresence initial={false}>
-            {now ? <motion.span key="now" {...appear} className="rounded-full bg-pill px-1.5 font-sans text-label tracking-normal text-white normal-case">Editing</motion.span> : null}
-          </AnimatePresence>
-        </span>
+      className={cn('relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 px-5 py-3.5 transition-[background-color,box-shadow,opacity] duration-300 ease-[var(--ease-out-strong)]',
+        now && 'bg-ink/[0.04] shadow-[inset_2px_0_0_var(--pill)]', ahead && 'opacity-70')}>
+      <p className="flex flex-col items-start gap-1 text-small text-ink-3">
+        <span className={cn(now && 'font-medium text-ink')}>{label}</span>
+        {fromPack && !empty ? <span className="text-caption text-pill-ink">+ Pack</span> : null}
+        <AnimatePresence initial={false}>
+          {now ? <motion.span key="now" {...appear} className="text-caption text-pill-ink">Editing</motion.span> : null}
+        </AnimatePresence>
       </p>
-      <AnimatePresence mode="popLayout" initial={false}>
-        {empty ? (
-          <motion.p key="empty" {...appear} className="rounded-[8px] border border-dashed border-hairline px-3 py-2.5 text-caption text-ink-3">{empty}</motion.p>
-        ) : (
-          <motion.div key="full" {...appear}>{children}</motion.div>
-        )}
-      </AnimatePresence>
+      <div className="min-w-0">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {empty ? (
+            <motion.p key="empty" {...appear} className="text-small text-ink-3">{empty}</motion.p>
+          ) : (
+            <motion.div key="full" {...appear}>{children}</motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </section>
   )
 }
@@ -148,16 +147,15 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
   }, [step])
 
   return (
-    <div ref={root} className="w-[min(420px,100%)] rounded-[24px] bg-surface shadow-3">
+    <div ref={root} className="w-[min(460px,100%)] rounded-xl bg-surface shadow-3">
       {/* Who: the capsule, the name, the level. */}
-      <div className="relative isolate overflow-hidden rounded-t-[24px] px-5 pt-5 pb-4">
-        <div aria-hidden className="halftone inset-y-0 right-0 -z-10 w-1/2" />
+      <div className="px-5 pt-5 pb-4">
         <div className="flex items-center gap-4">
           <motion.span key={letter} className="ms-1 inline-flex" initial={{ scale: 0.85, opacity: 0.6 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING}>
             <CapsuleIcon letter={letter} size="md" />
           </motion.span>
           <div className="min-w-0 flex-1">
-            <p className="text-label text-pill-ink">Save file</p>
+            <p className="text-small text-ink-3">Save file</p>
             <p className={cn('truncate font-display text-title', name ? 'text-ink' : 'text-ink-3')}>{name || 'Your name'}</p>
             <p className="mt-1 flex items-center gap-2 text-caption text-ink-3">
               <span className="inline-flex h-5 items-center rounded-full bg-ink px-1.5 text-label font-medium text-bg tabular-nums">Lv 1</span>
@@ -166,7 +164,7 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
             </p>
           </div>
         </div>
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2 shadow-[inset_0_0_0_1px_var(--hairline)]">
+        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/[0.08]">
           {/* A sliver shows even at zero. */}
           <div className="h-full w-[4%] rounded-full bg-pill" />
         </div>
@@ -174,7 +172,7 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
       </div>
 
       <Fluid>
-        <div className="flex flex-col gap-1 border-t border-divider p-2">
+        <div className="flex flex-col divide-y divide-divider border-t border-divider">
           <Part label="Starting pack" at={AT.pack} step={step} empty={reached(AT.pack) ? null : 'A starter pack fills in the next steps'}>
             <p className="text-caption font-medium text-ink">{pack?.name ?? 'Custom'}</p>
             <p className="text-caption text-ink-3 tabular-nums">
@@ -183,9 +181,9 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
           </Part>
 
           <Part label="Areas" at={AT.areas} step={step} fromPack={!!pack} empty={reached(AT.areas) ? null : 'The parts of life you level up'}>
-            <ul className="flex flex-wrap gap-1.5">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
               {v.areas.map((c: Category) => (
-                <motion.li key={c} layout="position" transition={SPRING} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2 ps-1 pe-2.5 text-caption font-medium text-ink">
+                <motion.li key={c} layout="position" transition={SPRING} className="inline-flex h-6 items-center gap-1.5 text-small font-medium text-ink">
                   <Picture of="area" to={c} size={20} />
                   {CATEGORY[c].label}
                 </motion.li>
@@ -197,7 +195,7 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
             <ul className="flex flex-col gap-1">
               <AnimatePresence initial={false}>
                 {on.map((c) => (
-                  <motion.li key={c.id} layout="position" {...appear} className="flex items-center gap-2.5 rounded-[8px] bg-good/10 p-2">
+                  <motion.li key={c.id} layout="position" {...appear} className="flex items-center gap-2.5 py-1">
                     <Picture of="connector" id={c.id} name={c.name} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-caption font-medium text-ink">{c.name}</span>
@@ -209,7 +207,7 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
               </AnimatePresence>
             </ul>
             {later.length ? (
-              <p className={cn('rounded-[8px] border border-hairline px-3 py-2 text-caption text-ink-3', on.length > 0 && 'mt-1')}>
+              <p className={cn('text-caption text-ink-3', on.length > 0 && 'mt-1')}>
                 {later.map((c) => c.name).join(', ')}: not yet
               </p>
             ) : null}
@@ -246,13 +244,13 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
 
           <Part label="Your day" at={AT.routines} step={step} empty={reached(AT.routines) ? null : 'Your hours and what a good day looks like'}>
             <DayBar wake={v.wake} sleep={v.sleep} compact />
-            <ul className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+            <ul className="mt-3 grid grid-cols-3 divide-x divide-divider text-center">
               {[
                 { k: 'Sleep', val: `${v.sleepHours}h` },
                 { k: 'Steps', val: nfIN.format(v.steps) },
                 ...(v.areas.includes('health') ? [{ k: 'Water', val: litres(v.waterMl) }] : [{ k: 'Up at', val: v.wake }]),
               ].map((t) => (
-                <li key={t.k} className="rounded-[8px] bg-surface-2 px-2 py-1.5">
+                <li key={t.k} className="px-2 py-0.5">
                   <span className="block text-label text-ink-3">{t.k}</span>
                   <span className="block text-small font-medium text-ink tabular-nums">{t.val}</span>
                 </li>
@@ -269,7 +267,7 @@ export function SaveFile({ v, step, picks, routines, starters, sources, pack, ai
                     <Picture of="routine" name={t.name} kind={t.kind} area={t.area} size={32} />
                     <span className="min-w-0 flex-1 truncate text-caption font-medium text-ink">{t.name}</span>
                     <span className="shrink-0 text-caption text-ink-3 tabular-nums">{t.rule.times[0]}</span>
-                    <span aria-hidden className="size-4 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--hairline)]" />
+                    <span aria-hidden className="size-4 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--divider)]" />
                   </motion.li>
                 ))}
               </AnimatePresence>
@@ -291,7 +289,7 @@ function AiLine({ ai }: { ai: { choice: V['aiChoice']; connected: string | null;
     : down ? ['Local AI not running', 'Rules run until it’s back.']
     : [`Local AI${ai.local?.ok ? ` · ${ai.local.model}` : ''}`, 'On this machine. Nothing leaves it.']
   return (
-    <p className="flex items-center gap-2.5 rounded-[8px] bg-surface-2 p-2">
+    <p className="flex items-center gap-2.5">
       <Picture of="provider" id={ai.connected && !ai.connected.startsWith('local:') ? ai.connected.split(':')[0] : 'local'} size={32} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-caption font-medium text-ink">{title}</span>
@@ -317,15 +315,6 @@ export function SaveStrip({ v }: { v: V }) {
           <li key={c} title={CATEGORY[c].label}><Picture of="area" to={c} size={20} /></li>
         ))}
       </ul>
-    </div>
-  )
-}
-
-/** Behind the save file: the halftone corner, top right. Decorative only. */
-export function Backdrop() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="halftone top-0 right-0 h-1/2 w-1/2" />
     </div>
   )
 }

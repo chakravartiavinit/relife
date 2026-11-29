@@ -81,7 +81,7 @@ export function SigninClient({ next, reason, container }: { next?: string; reaso
   return (
     <div>
       {reason && REASON[reason] && st.s === 'idle' ? (
-        <p role="status" className="mb-5 flex items-start gap-2.5 rounded-[12px] bg-warn/10 px-3.5 py-3 text-small text-ink">
+        <p role="status" className="mb-5 flex items-start gap-2.5 rounded-md bg-warn/10 px-3.5 py-3 text-small text-ink">
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={1.5} aria-hidden />{REASON[reason]}
         </p>
       ) : null}
@@ -127,11 +127,11 @@ function Waiting({ req, onCancel }: { req: PairRequestStarted; onCancel: () => v
       <SystemLabel>Waiting for approval</SystemLabel>
       <h1 className="mt-2 font-display text-title leading-tight font-medium tracking-[-0.03em] text-ink">Approve this code in {brand.name}</h1>
       <p className="mt-1.5 text-body leading-relaxed text-ink-3">Open {brand.name} on a device that’s signed in, go to Settings → Devices, and check this code. Or scan it with a signed-in phone.</p>
-      <div className="mt-5 flex flex-col items-center gap-4 rounded-[16px] bg-surface-2 p-4">
+      <div className="mt-5 flex flex-col items-start gap-4 rounded-lg bg-surface-2 p-4">
         <ConnectCode code={req.userCode} size="lg" />
         <QrCode value={req.approveUrl} label="QR code that opens the approval page" className="w-44" />
       </div>
-      <p className="mt-4 flex items-center justify-center gap-2 text-small text-ink-3 tabular-nums">
+      <p className="mt-4 flex items-center gap-2 text-small text-ink-3 tabular-nums">
         <Loader size="inline" px={16} label="Waiting for approval" />Waiting{left !== null ? ` · expires in ${mmss(left)}` : ''}
       </p>
       <Button className="mt-3 w-full" onClick={onCancel}>Cancel</Button>
@@ -143,8 +143,8 @@ function Locked({ until, onBack }: { until: number; onBack: () => void }) {
   const left = useCountdown(new Date(until).toISOString())
   return (
     <div role="alert">
-      <span aria-hidden className="grid size-12 place-items-center rounded-full bg-warn/12 text-warn"><Clock className="size-6" strokeWidth={1.5} /></span>
-      <h1 className="mt-4 font-display text-title leading-tight font-medium tracking-[-0.03em] text-ink">Too many tries</h1>
+      <Clock aria-hidden className="size-6 text-warn" strokeWidth={1.5} />
+      <h1 className="mt-3 font-display text-title leading-tight font-medium tracking-[-0.03em] text-ink">Too many tries</h1>
       <p className="mt-1.5 text-body text-ink-3 tabular-nums">{left ? `Try again in ${mmss(left)}.` : 'You can try again now.'}</p>
       <Button className="mt-5 w-full" disabled={!!left} onClick={onBack}>Back</Button>
     </div>

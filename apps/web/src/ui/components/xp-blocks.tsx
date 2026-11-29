@@ -5,7 +5,6 @@ import { addDays, formatDay } from '@/core/time'
 import { formatNumber } from '@/domain/money'
 import { ACHIEVEMENT_ICON, TIER_COLOR } from '../achievement-icons'
 import { AREA_ICON } from './capsule-icon'
-import { CATEGORY } from '../tokens'
 
 // The three XP blocks of Progress, as the bodies of its folds: where XP comes from (a stacked bar with its legend), how
 // it is scored, and what earned it lately. Server components; the page gives each its fold and its summary line.
@@ -53,43 +52,41 @@ export function XpMix({ mix }: { mix: Mix }) {
   )
 }
 
-function Rule({ color, title, children }: { color: string; title: string; children: React.ReactNode }) {
+function Rule({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <li className="flex gap-2.5">
-      <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full" style={{ background: color }} />
-      <span><span className="font-medium text-ink">{title}.</span> {children}</span>
-    </li>
+    <div className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6">
+      <dt className="font-medium text-ink">{title}</dt>
+      <dd className="text-ink-2">{children}</dd>
+    </div>
   )
 }
 
-/** The scoring rules (the body of the "How XP works" fold). */
+/** The scoring rules (the body of the "How XP works" fold): one ruled row per rule. */
 export function HowXpWorks() {
   return (
-    <>
-      <ul className="flex flex-col gap-3 text-small text-ink-2">
-        <Rule color="var(--pill)" title="Your plan">Up to 100 XP a day, split across what was due. More routines don’t raise the ceiling.</Rule>
-        <Rule color="var(--good)" title="Fixed measures">7h sleep, 8k steps, a commit, a catch-up and more. The same for everyone.</Rule>
-        <Rule color="var(--good)" title="Synced beats typed">Data that arrives by itself earns full XP. Typed-in data earns half, up to 40 a day.</Rule>
-        <Rule color="var(--medal-gold)" title="Bonuses">Streaks multiply a day by up to ×1.5 at 30 days. Every area in a week: +50.</Rule>
-        <Rule color="var(--medal-sakura)" title="Quests and chests">Two daily quests and one weekly quest, picked from your areas. Each one finished earns a chest, and every new level earns an epic one. Chests hold XP and sometimes a streak freeze.</Rule>
-        <Rule color="var(--ink-3)" title="Fair play">New routines pay from the next day, and days older than yesterday are final.</Rule>
-      </ul>
-    </>
+    <dl className="divide-y divide-divider text-small">
+      <Rule title="Your plan">Up to 100 XP a day, split across what was due. More routines don’t raise the ceiling.</Rule>
+      <Rule title="Fixed measures">7h sleep, 8k steps, a commit, a catch-up and more. The same for everyone.</Rule>
+      <Rule title="Synced beats typed">Data that arrives by itself earns full XP. Typed-in data earns half, up to 40 a day.</Rule>
+      <Rule title="Bonuses">Streaks multiply a day by up to ×1.5 at 30 days. Every area in a week: +50.</Rule>
+      <Rule title="Quests and chests">Two daily quests and one weekly quest, picked from your areas. Each one finished earns a chest, and every new level earns an epic one. Chests hold XP and sometimes a streak freeze.</Rule>
+      <Rule title="Fair play">New routines pay from the next day, and days older than yesterday are final.</Rule>
+    </dl>
   )
 }
 
-// An icon for every kind of XP award, tinted by its area (gold for bonuses, the medal tier for achievements).
+// An icon for every kind of XP award; only an achievement's icon carries colour (its medal tier).
 const SOURCE_ICON: Record<string, LucideIcon> = {
   sleep7: Moon, steps8k: Footprints, mood: Smile, meditate: Waves, commit: GitCommitHorizontal, pr: GitPullRequest,
   learn: GraduationCap, frugal: PiggyBank, catchup: HeartHandshake, streak: Flame, balance: Shapes, chest: Gift,
 }
-function xpIcon(source: string, area: Category | 'general', tierOf: Map<string, keyof typeof TIER_COLOR>): { icon: LucideIcon; color: string } {
+function xpIcon(source: string, area: Category | 'general', tierOf: Map<string, keyof typeof TIER_COLOR>): { icon: LucideIcon; color?: string } {
   if (source.startsWith('ach:')) {
     const key = source.slice(4)
     return { icon: ACHIEVEMENT_ICON[key] ?? Trophy, color: TIER_COLOR[tierOf.get(key) ?? 'gold'] }
   }
-  if (source === 'plan' && area !== 'general') return { icon: AREA_ICON[area], color: CATEGORY[area].color }
-  return { icon: SOURCE_ICON[source] ?? CircleDot, color: area === 'general' ? 'var(--medal-gold)' : CATEGORY[area].color }
+  if (source === 'plan' && area !== 'general') return { icon: AREA_ICON[area] }
+  return { icon: SOURCE_ICON[source] ?? CircleDot }
 }
 
 const SHOWN = 6
@@ -101,13 +98,13 @@ export function RecentXp({ feed, days, today, tierOf }: { feed: Awaited<ReturnTy
   const rows = (d: string) => {
     const items = feed.filter((e) => e.d === d)
     return (
-      <ul className="flex flex-col">
+      <ul className="flex flex-col divide-y divide-divider">
         {items.slice(0, SHOWN).map((e) => {
           const { icon: Icon, color } = xpIcon(e.source, e.area, tierOf)
           return (
             <li key={e.ref} className="flex h-10 items-center gap-3 text-small">
-              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-sm" style={{ color: `color-mix(in oklch, ${color} 78%, var(--ink))`, background: `color-mix(in oklch, ${color} 16%, transparent)` }}>
-                <Icon className="size-3.5" strokeWidth={2} />
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center text-ink-3" style={color ? { color: `color-mix(in oklch, ${color} 78%, var(--ink))` } : undefined}>
+                <Icon className="size-4" strokeWidth={1.5} />
               </span>
               <span className="min-w-0 flex-1 truncate text-ink">{e.reason}</span>
               {!e.verified ? <span className="rounded-full px-1.5 text-caption text-ink-3 shadow-[inset_0_0_0_1px_var(--hairline)]">typed</span> : null}

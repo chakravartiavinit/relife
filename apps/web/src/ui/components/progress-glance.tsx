@@ -14,26 +14,40 @@ import type { ConsistencyData } from './consistency'
 
 type Cells = ConsistencyData['grid'][number]['cells']
 
-// The three small cards under the character sheet: achievements, consistency and XP, each one small visual, one line
-// and one link that opens the full view (a fold lower on the page).
+// The three glances under the character sheet: achievements, consistency and XP. Each is one lead number, one small
+// visual, one line and one link that opens the full view (a fold lower on the page). They share one ruled card
+// (`GlanceRow`) in unequal columns instead of three identical tiles.
+
+/** The card the three glances sit in: 5 / 4 / 3 columns of a ruled strip where there is room, stacked rows below. */
+export function GlanceRow({ children }: { children: React.ReactNode }) {
+  return (
+    <Card as="section" aria-label="At a glance" className="grid grid-cols-1 divide-y divide-divider px-6 py-2 grid-lg:grid-cols-[5fr_4fr_3fr] grid-lg:divide-x grid-lg:divide-y-0 grid-lg:py-6">
+      {children}
+    </Card>
+  )
+}
 
 /** Every area together, one cell per day: what was due and what was done. */
 export const overallDays = ({ days, grid }: ConsistencyData): Cells =>
   days.map((d, i) => ({ d, due: grid.reduce((n, r) => n + r.cells[i].due, 0), done: grid.reduce((n, r) => n + r.cells[i].done, 0) }))
 
-function Glance({ label, aside, visual, note, link }: { label: React.ReactNode; aside?: React.ReactNode; visual: React.ReactNode; note: React.ReactNode; link: React.ReactNode }) {
+function Glance({ label, aside, figure, unit, visual, note, link }: {
+  label: React.ReactNode; aside?: React.ReactNode; figure: React.ReactNode; unit: React.ReactNode
+  visual: React.ReactNode; note: React.ReactNode; link: React.ReactNode
+}) {
   return (
-    <Card as="div" className="flex h-full min-w-0 flex-col gap-3">
-      <div className="flex min-h-5 items-center justify-between gap-2 text-label text-ink-2">
+    <div className="flex h-full min-w-0 flex-col gap-4 py-5 grid-lg:px-6 grid-lg:py-0 grid-lg:first:ps-0 grid-lg:last:pe-0">
+      <div className="flex min-h-5 items-center justify-between gap-2 text-small font-medium text-ink-2">
         <span className="truncate">{label}</span>
         {aside}
       </div>
+      <p className="flex items-baseline gap-2"><span className="num text-title text-ink">{figure}</span><span className="text-small text-ink-3">{unit}</span></p>
       {visual}
       <p className="mt-auto flex items-baseline justify-between gap-3 text-small text-ink-3">
         <span className="min-w-0">{note}</span>
         <span className="shrink-0 text-ink-2">{link}</span>
       </p>
-    </Card>
+    </div>
   )
 }
 
@@ -47,9 +61,9 @@ export function AchievementsGlance({ items, today, yesterday }: { items: BoardIt
   return (
     <Glance
       label="Achievements"
-      aside={<span className="font-normal text-ink-3 tabular-nums">{done.length} of {items.length}</span>}
+      figure={done.length} unit={`of ${items.length} unlocked`}
       visual={
-        <div role="img" aria-label={`${done.length} of ${items.length} unlocked: ${count('bronze')} bronze, ${count('silver')} silver, ${count('gold')} gold`} className="flex h-6 gap-0.5">
+        <div role="img" aria-label={`${done.length} of ${items.length} unlocked: ${count('bronze')} bronze, ${count('silver')} silver, ${count('gold')} gold`} className="flex h-5 gap-0.5">
           {done.map((a) => <span key={a.key} className="flex-1 rounded-xs" style={{ background: TIER_COLOR[a.tier] }} />)}
           {Array.from({ length: items.length - done.length }, (_, i) => <span key={i} className="flex-1 rounded-xs bg-ink/[0.08]" />)}
         </div>
@@ -77,8 +91,9 @@ export function ConsistencyGlance({ data }: { data: ConsistencyData }) {
     <Glance
       label="Consistency, 14 days"
       aside={<StatusWord status={has ? status : 'Quiet'} />}
+      figure={has ? most : '–'} unit="of 14 days"
       visual={
-        <ol aria-label="Routines done each day, last 14 days" className="flex h-6 gap-0.5">
+        <ol aria-label="Routines done each day, last 14 days" className="flex h-5 gap-0.5">
           {cells.map((x) => {
             const s = x.due ? x.done / x.due : 0
             const label = `${formatDay(x.d)}: ${x.due ? `${x.done} of ${x.due} done` : 'nothing scheduled'}`
@@ -92,7 +107,7 @@ export function ConsistencyGlance({ data }: { data: ConsistencyData }) {
           })}
         </ol>
       }
-      note={has ? `Most routines done on ${most} of 14 days` : 'Add a routine in Plan and its days fill in here.'}
+      note={has ? 'Days when most routines got done' : 'Add a routine in Plan and its days fill in here.'}
       link={has ? <FoldLink target="consistency-fold">By area</FoldLink> : <Link href="/plan/routines" className={buttonLinkClass(undefined, { target: true })}>Routines</Link>}
     />
   )
@@ -108,8 +123,9 @@ export function XpGlance({ days }: { days: { d: string; n: number }[] }) {
     <Glance
       label="XP, last 30 days"
       aside={<StatusWord status={status} />}
+      figure={formatNumber(total)} unit="XP"
       visual={
-        <div role="img" aria-label={`XP per day, last 30 days: ${formatNumber(total)} in all`} className="flex h-6 items-end gap-0.5">
+        <div role="img" aria-label={`XP per day, last 30 days: ${formatNumber(total)} in all`} className="flex h-5 items-end gap-0.5">
           {days.map((x, i) => (
             <span
               key={x.d} title={`${formatDay(x.d)}: ${formatNumber(x.n)} XP`}
@@ -119,7 +135,7 @@ export function XpGlance({ days }: { days: { d: string; n: number }[] }) {
           ))}
         </div>
       }
-      note={total ? `About ${formatNumber(Math.round(total / days.length))} XP a day, ${formatNumber(total)} in all` : 'No XP in the last 30 days yet.'}
+      note={total ? `About ${formatNumber(Math.round(total / days.length))} XP a day` : 'No XP in the last 30 days yet.'}
       link={<FoldLink target="xp-fold">See the days</FoldLink>}
     />
   )

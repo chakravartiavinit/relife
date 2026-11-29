@@ -1,8 +1,7 @@
 import { AllLockedLink } from './all-locked-link'
 import { Card, CardHeader } from './card'
-import { Capsule } from './capsule'
+import { LevelBar } from './capsule'
 import { Picture } from './picture'
-import { TIER_COLOR } from '../achievement-icons'
 import { almostThere, fmt, lockedFirst, type BoardItem } from './achievement-parts'
 
 /** The next level as the first unlock: what is left, the pace it lands at and the title it brings. */
@@ -10,7 +9,7 @@ export type NextLevel = { level: number; toGo: number; progress: number; title: 
 
 /**
  * Next unlocks: the next level first (with the title it brings), then the closest locked achievements, three rows in
- * all. Each row has its medal, one line, a bar and where it stands. The first row is the level only when `level` is given.
+ * all. Each row has its picture, one line, a continuous bar and where it stands. The first row is the level only when `level` is given.
  */
 export function CloseToUnlocking({ items, level }: { items: BoardItem[]; level?: NextLevel }) {
   // The level's own achievement (Reach level 25) is the same unlock as the first row: it pays into it instead.
@@ -43,7 +42,7 @@ export function CloseToUnlocking({ items, level }: { items: BoardItem[]; level?:
               key={a.key}
               picture={<Picture of="achievement" id={a.key} tier={a.tier} size={40} />}
               name={a.name} line={a.description}
-              value={a.progress.value / a.progress.target} color={TIER_COLOR[a.tier]} label={`${a.name}: ${fmt(a.progress.value)} of ${fmt(a.progress.target)}`}
+              value={a.progress.value / a.progress.target} color="var(--ink-2)" label={`${a.name}: ${fmt(a.progress.value)} of ${fmt(a.progress.target)}`}
               left={`${fmt(a.progress.target - a.progress.value)} to go`} right={a.xp ? `+${fmt(a.xp)} XP` : ''}
             />
           ))}
@@ -62,7 +61,7 @@ function Unlock({ picture, name, line, value, color, label, left, right }: {
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium text-ink">{name}</p>
         <p className="line-clamp-2 text-small text-ink-3">{line}</p>
-        <Capsule value={value} color={color} size="sm" label={label} className="mt-2" />
+        <LevelBar value={value} color={color} size="sm" label={label} className="mt-2" />
         <p className="mt-1.5 flex justify-between gap-2 text-small text-ink-2 tabular-nums"><span>{left}</span>{right ? <span className="text-ink-3">{right}</span> : null}</p>
       </div>
     </li>

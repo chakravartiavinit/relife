@@ -87,7 +87,6 @@ function LibraryCard({ item: i, episodes, timeZone }: { item: Item; episodes: Ep
         ) : i.image ? (
           // Only the site's icon: show it as a logo tile on the tinted cover.
           <div className="grid size-full place-items-center">
-            <div aria-hidden className="halftone inset-0" style={{ '--tone': color } as React.CSSProperties} />
             <span className="relative grid size-16 place-items-center overflow-hidden rounded-[18px] bg-white p-2 shadow-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- local file from /api/library */}
               <img src={`/api/library/${i.id}/image`} alt="" className="size-full object-contain outline-none" />
@@ -95,7 +94,6 @@ function LibraryCard({ item: i, episodes, timeZone }: { item: Item; episodes: Ep
           </div>
         ) : (
           <div className="grid size-full place-items-center">
-            <div aria-hidden className="halftone inset-0" style={{ '--tone': color } as React.CSSProperties} />
             <BrandLogo name={i.provider ?? i.title} size="lg" className="relative shadow-2" />
           </div>
         )}

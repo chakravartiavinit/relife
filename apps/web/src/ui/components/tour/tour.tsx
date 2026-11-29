@@ -246,7 +246,6 @@ export function Tour() {
               className="pointer-events-auto w-[min(400px,100%)] origin-center rounded-[24px] bg-surface p-2 shadow-3"
               variants={welcome} initial="enter" animate="center" exit="exit">
               <motion.div variants={item} className="relative aspect-[720/440] overflow-hidden rounded-[16px] bg-[color-mix(in_oklch,var(--pill)_10%,var(--surface))]">
-                <div aria-hidden className="halftone absolute inset-0 [mask-image:linear-gradient(transparent_55%,black)]" />
                 <IlloWelcome />
               </motion.div>
               {/* What the picture shows, beat by beat, on the picture's clock (both mount in this render). */}

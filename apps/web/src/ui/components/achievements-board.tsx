@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { CATEGORY } from '../tokens'
-import { TIER_COLOR as TIER } from '../achievement-icons'
 import { cn } from '../cn'
 import { SHOW_LOCKED } from './all-locked-link'
 import { fmt, lockedFirst, type BoardItem } from './achievement-parts'
@@ -81,13 +80,13 @@ function Tile({ a }: { a: BoardItem }) {
   const done = !!a.unlockedAt
   const area = a.area !== 'general' ? CATEGORY[a.area] : null
   return (
-    <li className={cn('relative flex gap-3 border-r border-b border-divider px-5 py-4', !done && 'bg-surface-2/40')}>
+    <li className="relative flex gap-3 border-r border-b border-divider px-5 py-4">
       <Picture of="achievement" id={a.key} tier={a.tier} unlocked={done} size={40} />
       <div className="min-w-0 flex-1 pe-6">
         <h3 className={cn('text-body font-medium', done ? 'text-ink' : 'text-ink-2')}>{a.name}</h3>
         <p className="mt-0.5 line-clamp-2 text-small text-ink-3">{a.description}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-caption text-ink-3 tabular-nums">
-          <span className="font-medium" style={{ color: `color-mix(in oklch, ${TIER[a.tier]} 70%, var(--ink))` }}>{TIER_LABEL[a.tier]}</span>
+          <span className={cn('font-medium', done && 'text-ink-2')}>{TIER_LABEL[a.tier]}</span>
           {area ? <><span aria-hidden>·</span><span className="inline-flex items-center gap-1"><span aria-hidden className="size-1.5 rounded-full" style={{ background: area.color }} />{area.label}</span></> : null}
           <span aria-hidden>·</span>
           {done ? <span>{date(a.unlockedOn!)}</span> : <span>{fmt(a.progress.value)}/{fmt(a.progress.target)}</span>}
