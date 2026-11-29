@@ -1,0 +1,335 @@
+# Validates every pull request (and main after a merge). Mirrors the local hooks in .githooks/ and adds what a
+# laptop does not run on each push: the PostgreSQL integration tests, production builds and the Swift package.
+# Make `CI / ci-ok` the one required status check: it fails when any job fails or is cancelled.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  FORCE_COLOR: '1'
+
+jobs:
+  hygiene:
+    name: Hygiene and generated files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Blocked files, iCloud duplicates, large files and secrets (same rules as the pre-commit hook)
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        # The whole PR, not the last push (.github/ci/base-sha.sh).
+        run: |
+          base=$(sh .github/ci/base-sha.sh)
+          sh .githooks/pre-commit "$base...HEAD"
+      - name: Design tokens are up to date
+        run: npm run tokens -- --check
+      - name: Brand name ratchet and generated Brand.swift
+        run: npm run brand:check
+      - name: Extension manifest and package versions match
+        run: node apps/extension/scripts/check-version.mjs
+      - name: Lint workflows (actionlint)
+        run: |
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar xz actionlint
+          ./actionlint -color
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck every workspace (web, site, extension, contract)
+        run: npm run typecheck
+
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # The test scripts read ../../.env (tsx --env-file); the example file is enough, nothing connects.
+      - run: cp .env.example .env
+      # test-gate also fails when no test ran at all (a test script whose file list matched nothing).
+      - name: Tests in every workspace (web, site, contract fixtures)
+        run: node .github/ci/test-gate.mjs -- npm test
+
+  integration:
+    name: Integration tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: relife
+          POSTGRES_PASSWORD: relife
+          POSTGRES_DB: relife
+        # Same port as docker-compose.yml: the integration tests refuse any other port.
+        ports: ['5442:5432']
+        options: >-
+          --health-cmd "pg_isready -U relife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The base URL; RELIFE_MOCK=1 makes src/db use relife_mock, which mock:seed creates and fills.
+      DATABASE_URL: postgres://relife:relife@127.0.0.1:5442/relife
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: cp .env.example .env
+      # The backup round trip needs pg_dump and pg_restore; without them it reports "skipped", which the gate fails.
+      - name: PostgreSQL client tools (pg_dump, pg_restore)
+        run: command -v pg_dump || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+      - name: Create relife_mock, push the schema and seed it (fixed seed)
+        run: npm run mock:seed -- 42
+      # --no-skips: an integration test that skips (a flag left out of test:integration, a missing tool) fails the job.
+      - name: Integration tests
+        run: node .github/ci/test-gate.mjs --no-skips -- npm run test:integration -w apps/web
+
+  build:
+    name: Production builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/web/.next/cache
+            apps/site/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'apps/site/app/**', 'apps/site/components/**', 'apps/site/lib/**') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      # next build imports src/db while it collects page data, and that throws without DATABASE_URL.
+      # No database is reached.
+      - run: cp .env.example .env
+      - name: Build the dashboard (apps/web)
+        run: npm run build
+      # The public build refuses while packages/brand publicReady is false; build:preview checks everything else.
+      - name: Build the landing page (apps/site, preview)
+        run: npm run build:preview -w apps/site
+      - name: Pack the Chrome extension
+        run: npm run pack -w apps/extension
+      - name: Builds left no changes behind (lockfile, generated files)
+        run: sh .github/ci/assert-clean-tree.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relife-extension
+          path: apps/extension/dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  mac:
+    name: Mac app (ReLifeKit on Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # ReLifeKit is Foundation-only, so it builds and tests on Linux. The AppKit app target exists on macOS only.
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # swift:6.2 follows patch releases; a .build from another compiler fails to load its modules.
+      - id: swift
+        run: echo "version=$(swift --version 2>&1 | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mac/.build
+          key: swift-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('apps/mac/Package.swift', 'apps/mac/Sources/ReLifeKit/**', 'apps/mac/Tests/**') }}
+          restore-keys: swift-${{ runner.os }}-${{ steps.swift.outputs.version }}-
+      - name: swift test (includes the contract fixtures in packages/contract/fixtures)
+        run: swift test --package-path apps/mac
+      # The check can fail: a contract fixture with no Swift model must fail swift test, or drift would pass quietly.
+      - name: swift test fails on a fixture with no Swift model (selftest)
+        run: |
+          echo '{"selftest": true}' > packages/contract/fixtures/SelftestUnknown.basic.json
+          if swift test --package-path apps/mac > "$RUNNER_TEMP/swift-selftest.log" 2>&1; then
+            echo "::error::swift test passed with a fixture it has no model for"; exit 1
+          fi
+          grep -q 'SelftestUnknown' "$RUNNER_TEMP/swift-selftest.log" || { tail -40 "$RUNNER_TEMP/swift-selftest.log"; exit 1; }
+          rm packages/contract/fixtures/SelftestUnknown.basic.json
+      - name: Grid lint (spacing on the 4 pt grid)
+        run: |
+          apt-get update -qq && apt-get install -y -qq zsh > /dev/null
+          zsh apps/mac/tools/grid-lint.sh
+
+  android:
+    name: Android app (unit tests, lint, debug build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Inside ci.yml, so ci-ok gates it. It decides for itself whether the change needs it: a path-filtered workflow
+    # leaves a required check pending forever on PRs that do not touch those paths.
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        name: Does this change touch the app, the contract fixtures, tokens, brand or CI?
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          base=$(sh .github/ci/base-sha.sh) # a failure here fails the step (bash -e), never a silent skip
+          rc=0
+          sh .github/ci/touches.sh "$base" '^(apps/android/|packages/(contract/fixtures|tokens|brand)/|\.github/(workflows/ci\.yml|ci/))' || rc=$?
+          case $rc in
+            0) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+      - if: steps.scope.outputs.run == 'true'
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The runner image has the Android SDK (ANDROID_HOME); AGP fetches platform 36 or build-tools if one is missing.
+      - if: steps.scope.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Same command as apps/android/AGENTS.md
+        if: steps.scope.outputs.run == 'true'
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+      # The checks can fail: each case below breaks one thing and expects Gradle to stop, then puts it back. The first
+      # one also proves a fixture change reruns the tests (they just passed, so a stale UP-TO-DATE result would pass).
+      - name: Unit tests fail when a contract fixture they read is missing (selftest)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          f=../../packages/contract/fixtures/Hello.self-host.json
+          mv "$f" "$RUNNER_TEMP/"
+          if ./gradlew testDebugUnitTest > "$RUNNER_TEMP/android-selftest.log" 2>&1; then
+            echo "::error::the unit tests passed without a fixture ContractTest reads"; exit 1
+          fi
+          grep -q 'ContractTest' "$RUNNER_TEMP/android-selftest.log" || { tail -40 "$RUNNER_TEMP/android-selftest.log"; exit 1; }
+          mv "$RUNNER_TEMP/Hello.self-host.json" "$f"
+      - name: A CI release build without the keystore refuses the debug key (selftest)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          if ./gradlew assembleRelease > "$RUNNER_TEMP/android-release-selftest.log" 2>&1; then
+            echo "::error::a CI release build without ANDROID_KEYSTORE_PATH succeeded"; exit 1
+          fi
+          grep -q 'Refusing to sign with the debug key' "$RUNNER_TEMP/android-release-selftest.log" || { tail -40 "$RUNNER_TEMP/android-release-selftest.log"; exit 1; }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            apps/android/app/build/reports/
+            apps/android/app/build/test-results/
+          retention-days: 7
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Fails only on vulnerabilities a PR adds, so known ones already on main do not block unrelated work.
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+
+  selftest:
+    name: The checks can fail (selftest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # A missing tool fails a case instead of skipping it.
+      CI_SELFTEST_STRICT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: actionlint on PATH (shellcheck is on the runner)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar xz -C "$RUNNER_TEMP/bin" actionlint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Breaks each check on purpose in a copy of the tree and expects it to fail (.github/ci/selftest.test.mjs).
+      - name: Every check fails when it should
+        run: node .github/ci/test-gate.mjs -- npm run ci:selftest
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [hygiene, typecheck, test, integration, build, mac, android, selftest, dependency-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ci
+      # Fails on any job that did not succeed, including one skipped unexpectedly. Only dependency review may skip,
+      # and only outside pull requests (it runs on pull requests only).
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          MAY_SKIP: ${{ github.event_name != 'pull_request' && 'dependency-review' || '' }}
+        run: node .github/ci/ci-ok.mjs "$MAY_SKIP"
