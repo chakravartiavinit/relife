@@ -1,0 +1,414 @@
+// Proves that every check CI and the git hooks run can fail. Each case breaks one thing in a throwaway copy of the
+// working tree and asserts that the matching check exits non-zero for that reason (its message), so a check that was
+// wired wrong, skipped or weakened shows up here instead of passing quietly on a broken PR.
+//   npm run ci:selftest                       the fast cases (CI runs these on every PR)
+//   CI_SELFTEST_NATIVE=1 npm run ci:selftest  adds the Swift and Gradle cases (needs Docker; minutes, not seconds)
+//   CI_SELFTEST_STRICT=1                      a missing tool (actionlint, Docker) fails the case instead of skipping it
+//   CI_SELFTEST_KEEP=1                        keeps the copy and prints where it is
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync, appendFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+
+const repo = resolve(import.meta.dirname, '../..')
+const strict = process.env.CI_SELFTEST_STRICT === '1'
+const native = process.env.CI_SELFTEST_NATIVE === '1'
+const SLOW = { timeout: 15 * 60_000 }
+let box = ''
+
+// --- the throwaway copy ------------------------------------------------------------------------------------------
+
+before(() => {
+  box = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), 'relife-selftest-'))
+  const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: repo, encoding: 'utf8' }).split('\0')
+  for (const f of new Set(files)) {
+    if (!f || !existsSync(join(repo, f))) continue
+    mkdirSync(dirname(join(box, f)), { recursive: true })
+    cpSync(join(repo, f), join(box, f))
+  }
+  // Installed packages are shared, not copied. Workspace links in node_modules still point at the real packages,
+  // so a case that breaks a package runs that package's own script.
+  for (const d of ['.', ...['apps', 'packages'].flatMap((p) => readdirSync(join(repo, p)).map((n) => `${p}/${n}`))]) {
+    if (existsSync(join(repo, d, 'node_modules')) && existsSync(join(box, d))) symlinkSync(join(repo, d, 'node_modules'), join(box, d, 'node_modules'))
+  }
+  cpSync(join(repo, '.env.example'), join(box, '.env')) // what CI does; the unit tests read ../../.env
+  git('init', '-q')
+  // The node_modules links are symlinks, which the `node_modules/` rule (folders only) does not ignore.
+  appendFileSync(join(box, '.git/info/exclude'), 'node_modules\n')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  git('tag', 'base')
+})
+
+after(() => {
+  if (process.env.CI_SELFTEST_KEEP === '1') console.log(`selftest copy kept at ${box}`)
+  else if (box) rmSync(box, { recursive: true, force: true })
+})
+
+function git(...args) {
+  return execFileSync('git', ['-c', 'user.name=selftest', '-c', 'user.email=selftest@example.invalid', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: box, encoding: 'utf8' })
+}
+
+/** Back to the copy as it was before any case. */
+function fresh() {
+  git('reset', '-q', '--hard', 'base')
+  git('clean', '-qfd')
+}
+
+function write(file, text) {
+  mkdirSync(dirname(join(box, file)), { recursive: true })
+  writeFileSync(join(box, file), text)
+}
+
+function edit(file, change) {
+  const before = readFileSync(join(box, file), 'utf8')
+  const after = change(before)
+  assert.notEqual(after, before, `the mutation did not change ${file}`)
+  writeFileSync(join(box, file), after)
+}
+
+function commit(...forced) {
+  if (forced.length) git('add', '-f', ...forced)
+  git('add', '-A')
+  git('commit', '-qm', 'change')
+}
+
+/** Runs a command in the copy. DATABASE_URL is dropped so .env decides, like on a fresh CI runner. */
+function run(cmd, args, { cwd = '.', env = {}, input = '' } = {}) {
+  const base = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }
+  delete base.DATABASE_URL
+  // Set by this runner; a nested `node --test` that sees it runs no files and passes.
+  delete base.NODE_TEST_CONTEXT
+  const r = spawnSync(cmd, args, { cwd: join(box, cwd), env: { ...base, ...env }, input, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+  return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? r.error.message : ''}` }
+}
+
+const tail = (out) => out.slice(-4000)
+
+function fails(r, why) {
+  assert.notEqual(r.code, 0, `expected a failure, but it passed:\n${tail(r.out)}`)
+  for (const re of [why].flat()) assert.match(r.out, re, `it failed, but not for the expected reason:\n${tail(r.out)}`)
+}
+
+function passes(r) {
+  assert.equal(r.code, 0, `expected a pass:\n${tail(r.out)}`)
+}
+
+function hasTool(name) {
+  return spawnSync('sh', ['-c', `command -v ${name}`]).status === 0
+}
+
+/** Skips a case whose tool is missing, or fails it under CI_SELFTEST_STRICT. */
+function need(t, tool, why = `${tool} is not installed`) {
+  if (hasTool(tool)) return true
+  if (strict) assert.fail(`${why} (CI_SELFTEST_STRICT=1)`)
+  t.skip(why)
+  return false
+}
+
+const brandName = () => JSON.parse(readFileSync(join(repo, 'packages/brand/brand.json'), 'utf8')).legacyNames[0]
+
+// --- hygiene: the pre-commit rules over a PR's commits -----------------------------------------------------------
+
+const precommit = () => run('sh', ['.githooks/pre-commit', 'HEAD~1...HEAD'])
+
+test('pre-commit: a harmless change passes (control)', () => {
+  fresh()
+  write('docs/selftest-note.md', 'Nothing secret here.\n')
+  commit()
+  passes(precommit())
+})
+
+test('pre-commit: an env file in the diff fails', () => {
+  fresh()
+  write('apps/web/.env.local', 'DATABASE_URL=postgres://example\n')
+  commit('apps/web/.env.local')
+  fails(precommit(), /env files hold secrets/)
+})
+
+test('pre-commit: a file under data/ fails', () => {
+  fresh()
+  write('data/secret.key', 'not a real key\n')
+  commit('data/secret.key')
+  fails(precommit(), /data\/secret\.key/)
+})
+
+test('pre-commit: an iCloud duplicate fails', () => {
+  fresh()
+  write('apps/web/src/routes 2.ts', 'export {}\n')
+  commit('apps/web/src/routes 2.ts') // .gitignore hides these; the hook catches a forced add
+  fails(precommit(), /iCloud sync duplicate/)
+})
+
+test('pre-commit: a file over 2 MB fails', () => {
+  fresh()
+  write('docs/huge.txt', 'a'.repeat(3 * 1024 * 1024))
+  commit()
+  fails(precommit(), /over the 2 MB limit/)
+})
+
+test('pre-commit: a token in an added line fails', () => {
+  fresh()
+  // Built at run time, so this file never holds a string the hook would block.
+  write('apps/web/src/leak.ts', `export const token = '${'gh' + 'p_' + 'A1b2C3d4'.repeat(5)}'\n`)
+  commit()
+  fails(precommit(), /possible secret/)
+})
+
+// --- hygiene: generated files and versions -----------------------------------------------------------------------
+
+test('tokens: unchanged passes (control)', () => {
+  fresh()
+  passes(run('npm', ['run', 'tokens', '--', '--check']))
+})
+
+test('tokens: tokens.json changed without `npm run tokens` fails', () => {
+  fresh()
+  edit('packages/tokens/tokens.json', (s) => s.replace(/oklch\((\d\.\d+)/, (_, l) => `oklch(${(Number(l) > 0.5 ? Number(l) - 0.01 : Number(l) + 0.01).toFixed(3)}`))
+  fails(run('npm', ['run', 'tokens', '--', '--check']), /tokens: out of date/)
+})
+
+test('tokens: a generated file edited by hand fails', () => {
+  fresh()
+  appendFileSync(join(box, 'apps/extension/tokens.css'), '/* edited by hand */\n')
+  fails(run('npm', ['run', 'tokens', '--', '--check']), /apps\/extension\/tokens\.css/)
+})
+
+test('brand: unchanged passes (control)', () => {
+  fresh()
+  passes(run('npm', ['run', 'brand:check']))
+})
+
+test('brand: the product name typed into code fails', () => {
+  fresh()
+  write('apps/web/src/brand-leak.ts', `export const title = '${brandName()}'\n`)
+  commit()
+  fails(run('npm', ['run', 'brand:check']), /brand-leak\.ts/)
+})
+
+test('brand: a stale generated Brand.swift fails', () => {
+  fresh()
+  appendFileSync(join(box, 'apps/mac/Sources/ReLifeKit/Brand.swift'), '// edited by hand\n')
+  fails(run('npm', ['run', 'brand:check']), /Brand\.swift is out of date/)
+})
+
+test('extension: manifest.json and package.json at different versions fails', () => {
+  fresh()
+  passes(run('node', ['apps/extension/scripts/check-version.mjs']))
+  edit('apps/extension/manifest.json', (s) => s.replace(/"version": "[^"]+"/, '"version": "9.9.9"'))
+  fails(run('node', ['apps/extension/scripts/check-version.mjs']), /manifest\.json 9\.9\.9 != package\.json/)
+})
+
+test('actionlint: a job that needs a missing job fails', (t) => {
+  if (!need(t, 'actionlint')) return
+  fresh()
+  passes(run('actionlint', []))
+  appendFileSync(join(box, '.github/workflows/ci.yml'), '\n  orphan:\n    needs: [does-not-exist]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n')
+  fails(run('actionlint', []), /does-not-exist/)
+})
+
+test('actionlint: an unquoted shell variable in a run step fails (shellcheck)', (t) => {
+  if (!need(t, 'actionlint') || !need(t, 'shellcheck')) return
+  fresh()
+  appendFileSync(join(box, '.github/workflows/ci.yml'), '\n  orphan:\n    runs-on: ubuntu-latest\n    steps:\n      - run: rm -rf $SOME_DIR/build\n')
+  fails(run('actionlint', []), /SC2086/)
+})
+
+// --- typecheck ----------------------------------------------------------------------------------------------------
+
+test('typecheck: a type error in a new web folder fails', SLOW, () => {
+  fresh()
+  write('apps/web/src/zz-selftest/broken.ts', "export const n: number = 'not a number'\n")
+  fails(run('npm', ['run', 'typecheck']), [/zz-selftest\/broken\.ts/, /TS2322/])
+})
+
+test('typecheck: a type error in a shared package fails the root command', SLOW, () => {
+  fresh()
+  write('packages/contract/src/zz-broken.ts', "export const n: number = 'not a number'\n")
+  fails(run('npm', ['run', 'typecheck']), [/zz-broken\.ts/, /TS2322/])
+})
+
+// --- unit tests ---------------------------------------------------------------------------------------------------
+
+test('unit tests: failing tests in a new folder, a .tsx test and a file that throws on import all fail npm test', SLOW, () => {
+  fresh()
+  const t = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\n"
+  write('apps/web/src/zz-selftest/new-folder.test.ts', `${t}test('selftest new folder', () => assert.equal(1, 2))\n`)
+  write('apps/web/src/zz-selftest/view.test.tsx', `${t}test('selftest tsx', () => assert.equal(1 as number, 2))\n`)
+  write('apps/web/src/zz-selftest/throws.test.ts', `${t}throw new Error('selftest import crash')\n`)
+  fails(run('node', ['.github/ci/test-gate.mjs', '--', 'npm', 'test']), [/selftest new folder/, /selftest tsx/, /selftest import crash/])
+})
+
+test('unit tests: a failing test in a shared package fails the root npm test', SLOW, () => {
+  fresh()
+  write('packages/contract/src/zz-selftest.test.ts', "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\ntest('selftest contract', () => assert.equal(1, 2))\n")
+  fails(run('npm', ['test']), /selftest contract/)
+})
+
+test('integration wiring: an integration test the script would skip or never load fails npm test', () => {
+  fresh()
+  passes(run('npx', ['tsx', '--test', 'src/test-wiring.test.ts'], { cwd: 'apps/web' }))
+  const body = "import { test } from 'node:test'\ntest('x', { skip: process.env.RELIFE_ZZSELFTEST_INTEGRATION !== '1' }, () => {})\n"
+  write('apps/web/src/core/zz.integration.test.ts', body)
+  write('apps/web/src/zz-newdir/zz.integration.test.ts', body)
+  fails(run('npx', ['tsx', '--test', 'src/test-wiring.test.ts'], { cwd: 'apps/web' }), [/RELIFE_ZZSELFTEST_INTEGRATION/, /zz-newdir\/zz\.integration\.test\.ts/])
+})
+
+// --- the test gate (unit and integration jobs) -------------------------------------------------------------------
+
+test('test gate: failing, skipped and missing tests fail; a clean run passes, colours or not', () => {
+  fresh()
+  const t = "import { test } from 'node:test'\n"
+  write('gate/pass.test.mjs', `${t}test('ok', () => {})\n`)
+  write('gate/skip.test.mjs', `${t}test('ok', () => {})\ntest('later', { skip: 'no flag' }, () => {})\n`)
+  write('gate/fail.test.mjs', `${t}test('bad', () => { throw new Error('boom') })\n`)
+  const gate = (...args) => run('node', ['.github/ci/test-gate.mjs', ...args])
+  passes(gate('--', 'node', '--test', 'gate/pass.test.mjs'))
+  passes(run('node', ['.github/ci/test-gate.mjs', '--no-skips', '--', 'node', '--test', 'gate/pass.test.mjs'], { env: { FORCE_COLOR: '1', NO_COLOR: '' } }))
+  passes(gate('--', 'node', '--test', 'gate/skip.test.mjs'))
+  fails(gate('--no-skips', '--', 'node', '--test', 'gate/skip.test.mjs'), /1 test\(s\) skipped/)
+  fails(gate('--', 'node', '--test', 'gate/fail.test.mjs'), /the command exited 1/)
+  fails(gate('--', 'node', '-e', '0'), /no tests ran/)
+  fails(gate('--', 'does-not-exist-selftest'), /test-gate: /)
+  fails(gate(), /usage/)
+})
+
+// --- build: nothing left behind ----------------------------------------------------------------------------------
+
+test('clean tree: a changed tracked file or a new untracked file fails', () => {
+  fresh()
+  passes(run('sh', ['.github/ci/assert-clean-tree.sh']))
+  appendFileSync(join(box, 'package-lock.json'), '\n')
+  fails(run('sh', ['.github/ci/assert-clean-tree.sh']), /package-lock\.json/)
+  fresh()
+  write('apps/web/src/generated-but-not-committed.ts', 'export {}\n')
+  fails(run('sh', ['.github/ci/assert-clean-tree.sh']), /generated-but-not-committed/)
+})
+
+// --- ci-ok: the one required check -------------------------------------------------------------------------------
+
+const ciOk = (needs, ...mayskip) => run('node', ['.github/ci/ci-ok.mjs', ...mayskip], { env: { NEEDS: JSON.stringify(needs) } })
+const ok = (...jobs) => Object.fromEntries(jobs.map((j) => [j, { result: 'success' }]))
+
+test('ci-ok: passes only when every job succeeded or skipped where allowed', () => {
+  fresh()
+  passes(ciOk(ok('typecheck', 'test')))
+  passes(ciOk({ ...ok('typecheck'), 'dependency-review': { result: 'skipped' } }, 'dependency-review'))
+  fails(ciOk({ ...ok('typecheck'), 'dependency-review': { result: 'skipped' } }, ''), /dependency-review skipped/) // a pull request passes ""
+  fails(ciOk({ ...ok('typecheck'), test: { result: 'failure' } }), /test failure/)
+  fails(ciOk({ ...ok('typecheck'), build: { result: 'cancelled' } }), /build cancelled/)
+  fails(ciOk({ ...ok('test'), typecheck: { result: 'skipped' } }, 'dependency-review'), /typecheck skipped/)
+  fails(ciOk({}), /NEEDS is empty/)
+  fails(run('node', ['.github/ci/ci-ok.mjs']), /NEEDS is empty/)
+})
+
+/** Jobs in a workflow that ci-ok does not wait for: a failure there would not block a merge. */
+function ungated(yml) {
+  const jobs = [...yml.slice(yml.indexOf('\njobs:')).matchAll(/^ {2}([a-z0-9_-]+):\s*$/gm)].map((m) => m[1])
+  const needs = (yml.match(/^ {2}ci-ok:[\s\S]*?^ {4}needs: \[([^\]]*)\]/m)?.[1] ?? '').split(',').map((s) => s.trim())
+  return jobs.filter((j) => j !== 'ci-ok' && !needs.includes(j))
+}
+
+test('ci-ok: waits for every job in ci.yml, and a new job left out is caught', () => {
+  fresh()
+  const yml = readFileSync(join(box, '.github/workflows/ci.yml'), 'utf8')
+  assert.deepEqual(ungated(yml), [])
+  assert.deepEqual(ungated(yml.replace('\n  ci-ok:', '\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n\n  ci-ok:')), ['extra'])
+})
+
+// --- pre-push: blocks the push when a step fails -----------------------------------------------------------------
+
+/** Runs .githooks/pre-push with npm and npx replaced by stubs: FAIL=<step> makes that step fail. */
+function prepush(env = {}) {
+  const bin = join(box, '.selftest-bin')
+  const tmp = join(box, '.selftest-tmp')
+  rmSync(tmp, { recursive: true, force: true })
+  mkdirSync(bin, { recursive: true })
+  mkdirSync(tmp, { recursive: true })
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in\n  *typecheck*) step=typecheck ;;\n  *tokens*) step=tokens ;;\n  *brand*) step=brand ;;\n  test*) step=test ;;\n  *) step=other ;;\nesac\nif [ "$step" = "$FAIL" ]; then echo "stub: $step failed"; exit 1; fi\nexit 0\n')
+  writeFileSync(join(bin, 'npx'), '#!/bin/sh\nif [ -n "$DRIZZLE_WRITE" ]; then echo "-- selftest" > drizzle/9999_selftest.sql; fi\nexit 0\n')
+  chmodSync(join(bin, 'npm'), 0o755)
+  chmodSync(join(bin, 'npx'), 0o755)
+  const r = run('sh', ['.githooks/pre-push', 'origin', 'https://example.invalid'], { env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, FAIL: '', ...env } })
+  return { ...r, leftovers: readdirSync(tmp) }
+}
+
+test('pre-push: passes when every step passes and leaves no temp files', () => {
+  fresh()
+  const r = prepush()
+  passes(r)
+  assert.deepEqual(r.leftovers, [])
+})
+
+for (const [step, why] of [['typecheck', /stub: typecheck failed/], ['tokens', /stub: tokens failed/], ['brand', /stub: brand failed/], ['test', /Tests failed\. Push blocked\./]]) {
+  test(`pre-push: a failing ${step} step blocks the push`, () => {
+    fresh()
+    const r = prepush({ FAIL: step })
+    fails(r, why)
+    assert.deepEqual(r.leftovers, [], 'the temp log folder was left behind')
+  })
+}
+
+test('pre-push: a schema change without its migration blocks the push', () => {
+  fresh()
+  fails(prepush({ DRIZZLE_WRITE: '1' }), /Schema changed/)
+})
+
+test('pre-push: an uncommitted migration file blocks the push', () => {
+  fresh()
+  write('apps/web/drizzle/9998_selftest.sql', '-- selftest\n')
+  fails(prepush(), /Uncommitted files in apps\/web\/drizzle/)
+})
+
+// --- Android release signing -------------------------------------------------------------------------------------
+
+test('android release: a missing or broken keystore secret fails; a good one is written', () => {
+  fresh()
+  const out = join(box, '.selftest-release.jks')
+  const envFile = join(box, '.selftest-github-env')
+  writeFileSync(envFile, '')
+  const keystore = (b64) => run('sh', ['apps/android/tools/write-keystore.sh', out], { env: { ANDROID_KEYSTORE_B64: b64, GITHUB_ENV: envFile } })
+  fails(keystore(''), /ANDROID_KEYSTORE_B64 secret is not set/)
+  fails(keystore('not base64 at all!!'), /not valid base64/)
+  assert.equal(existsSync(out), false, 'a broken secret left a keystore file behind')
+  passes(keystore(Buffer.from('keystore bytes').toString('base64')))
+  assert.equal(readFileSync(out, 'utf8'), 'keystore bytes')
+  assert.match(readFileSync(envFile, 'utf8'), /^ANDROID_KEYSTORE_PATH=.*\.selftest-release\.jks$/m)
+  unlinkSync(out)
+})
+
+// --- native: Swift and Gradle in Docker (CI_SELFTEST_NATIVE=1) ---------------------------------------------------
+
+function docker(t, image, workdir, script, extra = []) {
+  if (!native) return t.skip('set CI_SELFTEST_NATIVE=1 to run the Swift and Gradle cases'), null
+  if (!need(t, 'docker')) return null
+  const cache = join(tmpdir(), 'relife-selftest-cache')
+  mkdirSync(join(cache, 'gradle'), { recursive: true })
+  mkdirSync(join(cache, 'swift'), { recursive: true })
+  // As root: the images install SDK parts into root-owned folders. Ownership goes back to us so the copy can be removed.
+  const owner = `${process.getuid()}:${process.getgid()}`
+  const wrapped = `${script}; rc=$?; chown -R ${owner} /src /cache; exit $rc`
+  return run('docker', ['run', '--rm', '-v', `${box}:/src`, '-v', `${cache}:/cache`, '-w', `/src/${workdir}`, ...extra, image, 'bash', '-c', wrapped])
+}
+
+test('mac: a contract fixture the Swift models do not know fails swift test', SLOW, (t) => {
+  fresh()
+  write('packages/contract/fixtures/SelftestUnknown.basic.json', '{"selftest": true}\n')
+  const r = docker(t, 'swift:6.2', '.', 'swift test --package-path apps/mac --scratch-path /cache/swift 2>&1')
+  if (r) fails(r, /SelftestUnknown/)
+})
+
+test('android: a contract fixture the app reads going missing fails the unit tests', SLOW, (t) => {
+  fresh()
+  rmSync(join(box, 'packages/contract/fixtures/Hello.self-host.json'))
+  const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', './gradlew --no-daemon --console=plain testDebugUnitTest 2>&1', ['-e', 'GRADLE_USER_HOME=/cache/gradle'])
+  if (r) fails(r, /ContractTest/)
+})
+
+test('android: a CI release build without the keystore refuses to sign with the debug key', SLOW, (t) => {
+  fresh()
+  const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', './gradlew --no-daemon -q assembleRelease 2>&1', ['-e', 'GRADLE_USER_HOME=/cache/gradle', '-e', 'CI=true'])
+  if (r) fails(r, /Refusing to sign with the debug key/)
+})
