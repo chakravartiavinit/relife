@@ -2,8 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useOptimistic, useState, useTransition } from 'react'
-import { Check, ChevronDown, Minus, Moon, RotateCcw, SkipForward, Sun, Sunrise, type LucideIcon } from 'lucide-react'
-import { RoutineArt } from './routine-art'
+import { Check, ChevronDown, Minus, RotateCcw, SkipForward } from 'lucide-react'
 import { Picture } from './picture'
 import { addToGoal, setGoalTarget, toggleCheck, undoGoalStep, undoQuickLog } from '@/app/actions'
 import { cn } from '../cn'
@@ -12,7 +11,7 @@ import { Capsule } from './capsule'
 import { Fold } from './fold'
 import { announceXp, useToast } from './toast'
 import { EASE_OUT, EASE_OUT_STRONG } from '@/ui/beui/lib/ease'
-import { nextUp, planPeriods, timeUntil, type Period, type PeriodGroup } from '@/domain/day-plan'
+import { nextUp, planPeriods, timeUntil, type PeriodGroup } from '@/domain/day-plan'
 import { PeekLink } from './peek/peek-link'
 
 export type AgendaRow = {
@@ -84,15 +83,15 @@ export function Agenda({ rows, timeline, phoneOpen }: { rows: AgendaRow[]; /** O
   const hideLater = (shown: boolean) => (shown ? undefined : 'hidden grid-md:block')
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {groups.map((g) => (
         <section key={g.key} aria-label={g.label} className={hideLater(g.rows.some((r) => keep.has(r.key)))}>
-          <h3 className={cn('mb-1 flex items-center gap-2 px-1 text-small font-medium', g.alert ? 'text-bad' : 'text-ink-3')}>
+          <h3 className={cn('mb-1 flex items-center gap-3 text-small font-medium', g.alert ? 'text-bad-ink' : 'text-ink-2')}>
             {g.label}
-            <span className="font-medium tabular-nums opacity-70">{g.rows.length}</span>
+            <span className="font-normal tabular-nums text-ink-3">{g.rows.length}</span>
             <span aria-hidden className="h-px flex-1 bg-divider" />
           </h3>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col">
             <AnimatePresence initial={false}>
               {g.rows.map((r) => (
                 <motion.li
@@ -149,13 +148,11 @@ export function Agenda({ rows, timeline, phoneOpen }: { rows: AgendaRow[]; /** O
   )
 }
 
-const PERIOD_ICON: Record<Period, LucideIcon> = { morning: Sunrise, afternoon: Sun, evening: Moon }
-
 /**
- * Today's plan as a day: the Up next block (the next routine, time until it, Check off and Skip) beside the all-day
- * panel, then Morning, Afternoon, Evening as compact rows with overdue ones first, a Now line where the clock is, and
- * everything already done folded into one line ("6 done ●●●●●● names") that opens in place. On a phone every period
- * after the first one with something to do folds, so the plan opens on what is next.
+ * Today's plan as a notebook page: the Up next entry (the next routine, time until it, Check off and Skip) with the
+ * all-day panel beside it, then Morning, Afternoon, Evening as ruled rows with the time in a left margin column, overdue
+ * ones first, a Now rule where the clock is, and everything already done folded into one line that opens in place. On a
+ * phone every period after the first one with something to do folds, so the plan opens on what is next.
  */
 function Timeline({ rows, now, lead, act }: { rows: AgendaRow[]; now: string; lead?: React.ReactNode; act: (r: AgendaRow, status: 'done' | 'skipped' | null) => void }) {
   const next = nextUp(rows, now)
@@ -164,11 +161,11 @@ function Timeline({ rows, now, lead, act }: { rows: AgendaRow[]; now: string; le
   const rest = planPeriods(rows.filter((r) => r !== next), now)
   const first = all.findIndex((p) => p.open.length)
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {next || lead ? (
-        <div className="grid gap-3 grid-md:grid-cols-[minmax(0,1fr)_16.25rem] grid-lg:grid-cols-[minmax(0,1fr)_18.75rem]">
+        <div className="grid gap-x-8 gap-y-6 grid-md:grid-cols-[minmax(0,1fr)_16.25rem] grid-lg:grid-cols-[minmax(0,1fr)_18.75rem]">
           {next ? <UpNext key={next.key} r={next} now={now} act={act} /> : null}
-          {lead ? <div className={cn('min-w-0', !next && 'grid-md:col-span-2')}>{lead}</div> : null}
+          {lead ? <div className={cn('min-w-0 border-t border-divider pt-5 grid-md:border-t-0 grid-md:border-s grid-md:pt-0 grid-md:ps-8', !next && 'grid-md:col-span-2 grid-md:border-s-0 grid-md:ps-0')}>{lead}</div> : null}
         </div>
       ) : null}
       {rest.map((p) => {
@@ -179,25 +176,26 @@ function Timeline({ rows, now, lead, act }: { rows: AgendaRow[]; now: string; le
   )
 }
 
-/** The next routine, large: when, what, and the two things you do with it. */
+/** The next routine as the one emphasized entry: a rule above it, the time in the margin, the name in Fraunces, then the two things you do with it. */
 function UpNext({ r, now, act }: { r: AgendaRow; now: string; act: (r: AgendaRow, status: 'done' | 'skipped' | null) => void }) {
   const facts = [...(r.chips?.map((c) => c.text) ?? []), ...(r.detail ? [r.detail] : [])].join(' · ')
   return (
-    <div className="flex flex-col rounded-lg bg-surface-2 p-4">
-      <p className="mb-3 flex items-center gap-2 text-small font-medium text-ink-2">
+    <div className="flex flex-col border-t border-ink pt-3">
+      <p className="mb-3 flex items-center gap-2 text-small font-medium text-ink">
         Up next<span className="font-normal text-ink-3 tabular-nums">· {timeUntil(now, r.time)}</span>
       </p>
-      <div className="flex items-center gap-4">
-        <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-lg bg-surface">
-          <RoutineArt name={r.name} kind={r.kind} area={r.area} className="size-11" />
-        </span>
-        <div className="min-w-0">
-          <p className={cn('text-small font-medium tabular-nums', r.status === 'missed' ? 'text-bad' : 'text-ink-2')}>{r.time}{r.status === 'missed' ? ' · overdue' : ''}</p>
-          <PeekLink to={{ type: 'routine', id: r.scheduleId }} className="line-clamp-2 rounded-xs font-display text-title text-ink hover-fine:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill">{r.name}</PeekLink>
-          {facts ? <p className="truncate text-small text-ink-3 tabular-nums">{facts}</p> : null}
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-3">
+        <p className={cn('pt-1 text-heading font-medium tabular-nums', r.status === 'missed' ? 'text-bad-ink' : 'text-ink')}>{r.time}</p>
+        <div className="flex min-w-0 items-start gap-3">
+          <Picture of="routine" name={r.name} kind={r.kind} area={r.area} size={40} />
+          <div className="min-w-0">
+            <PeekLink to={{ type: 'routine', id: r.scheduleId }} className="line-clamp-2 rounded-xs font-display text-title text-ink hover-fine:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill">{r.name}</PeekLink>
+            {r.status === 'missed' ? <p className="text-small font-medium text-bad-ink">Overdue</p> : null}
+            {facts ? <p className="truncate text-small text-ink-3 tabular-nums">{facts}</p> : null}
+          </div>
         </div>
       </div>
-      <div className="mt-auto flex items-center gap-2 pt-4">
+      <div className="mt-auto flex items-center gap-2 ps-[3.75rem] pt-4">
         <Button variant="primary" onClick={() => act(r, 'done')} aria-label={`Check off ${r.name}`} className="h-11 flex-1 grid-md:h-9 grid-md:flex-none">Check off</Button>
         <Button variant="quiet" onClick={() => act(r, 'skipped')} aria-label={`Skip ${r.name}`} className="h-11 grid-md:h-9">Skip</Button>
       </div>
@@ -206,10 +204,8 @@ function UpNext({ r, now, act }: { r: AgendaRow; now: string; act: (r: AgendaRow
 }
 
 function PeriodSection({ p, now, act, foldable }: { p: PeriodGroup<AgendaRow>; now: string; act: (r: AgendaRow, status: 'done' | 'skipped' | null) => void; foldable: boolean }) {
-  const Icon = PERIOD_ICON[p.key]
   const head = (
     <>
-      <Icon aria-hidden className="size-3.5" strokeWidth={1.5} />
       {p.label}
       <span className="font-normal text-ink-3">{p.summary}</span>
     </>
@@ -221,7 +217,7 @@ function PeriodSection({ p, now, act, foldable }: { p: PeriodGroup<AgendaRow>; n
           {p.open.flatMap((r, i) => [
             ...(p.nowAt === i ? [<NowLine key="now" now={now} />] : []),
             <motion.li key={r.key} layout="position" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.2, ease: EASE_OUT }}>
-              <Row r={r} compact onToggle={() => act(r, 'done')} onSkip={() => act(r, 'skipped')} />
+              <Row r={r} onToggle={() => act(r, 'done')} onSkip={() => act(r, 'skipped')} />
             </motion.li>,
           ])}
           {p.nowAt === p.open.length ? <NowLine key="now" now={now} /> : null}
@@ -230,13 +226,14 @@ function PeriodSection({ p, now, act, foldable }: { p: PeriodGroup<AgendaRow>; n
       {p.closed.length ? <DoneLine rows={p.closed} act={act} /> : null}
     </>
   )
+  const label = 'flex items-center gap-3 text-small font-medium text-ink-2'
   if (foldable) {
     const from = p.open[0]?.time
     // A fold on a phone (one line: the period, what is left, when it starts); plain content with its heading from 640px.
     return (
       <section aria-label={p.label}>
         <Fold inline title={<span className="flex items-center gap-2 text-small font-medium text-ink-2">{head}{from ? <span className="font-normal text-ink-3">· from {from}</span> : null}</span>}>
-          <h3 className="mb-1 hidden items-center gap-2 px-1 text-small font-medium text-ink-2 grid-md:flex">{head}</h3>
+          <h3 className={cn(label, 'mb-1 hidden grid-md:flex')}>{head}<span aria-hidden className="h-px flex-1 bg-divider" /></h3>
           {body}
         </Fold>
       </section>
@@ -244,19 +241,18 @@ function PeriodSection({ p, now, act, foldable }: { p: PeriodGroup<AgendaRow>; n
   }
   return (
     <section aria-label={p.label}>
-      <h3 className="mb-1 flex items-center gap-2 px-1 text-small font-medium text-ink-2">{head}</h3>
+      <h3 className={cn(label, 'mb-1')}>{head}<span aria-hidden className="h-px flex-1 bg-divider" /></h3>
       {body}
     </section>
   )
 }
 
-/** The current time, drawn between the rows that are before it and after it. */
+/** The current time as a thin rule between the rows before it and after it, the time in the margin column. */
 function NowLine({ now }: { now: string }) {
   return (
-    <li aria-label={`Now, ${now}`} className="flex items-center gap-2 px-1 py-1.5 text-caption font-medium text-pill-ink tabular-nums">
-      <span aria-hidden className="size-1.5 rounded-full bg-pill" />
-      {now}
-      <span aria-hidden className="h-px flex-1 bg-pill/40" />
+    <li aria-label={`Now, ${now}`} className="flex items-center gap-3 py-1.5 text-caption font-medium text-pill-ink tabular-nums">
+      <span className="w-12 shrink-0">{now}</span>
+      <span aria-hidden className="h-px flex-1 bg-pill/50" />
     </li>
   )
 }
@@ -305,12 +301,12 @@ function CheckButton({ r, onToggle, size = 'md', forceDone }: { r: AgendaRow; on
   )
 }
 
-/** One quest: when (a time column, red when overdue), the routine's picture, what with its facts, XP, and the check. */
-function Row({ r, onToggle, onSkip, compact = false }: { r: AgendaRow; onToggle: () => void; onSkip: () => void; /** Today's compact row: no tint, a smaller picture, a hairline above; Skip shows on hover (always on touch). */ compact?: boolean }) {
+/** One entry: the time in the margin column (red when overdue), the routine's picture, what with its facts, and the check; a hairline above. Skip shows on hover (always on touch). */
+function Row({ r, onToggle, onSkip }: { r: AgendaRow; onToggle: () => void; onSkip: () => void }) {
   const missed = r.status === 'missed'
   const reduce = useReducedMotion()
   const [won, setWon] = useState(false)
-  // Completing plays a short win in place (ring, sparks, +XP rising, a flash) before the card moves to Done.
+  // Completing plays a short win in place (ring, sparks, +XP rising, a flash) before the row moves to Done.
   // Kept under 300ms: this is the most repeated tap in the app.
   const complete = () => {
     if (won) return
@@ -322,22 +318,17 @@ function Row({ r, onToggle, onSkip, compact = false }: { r: AgendaRow; onToggle:
     <motion.div
       animate={won ? { backgroundColor: [`color-mix(in oklch, ${r.color} 18%, transparent)`, 'color-mix(in oklch, var(--ink) 2.5%, transparent)'] } : undefined}
       transition={{ duration: 0.3, ease: EASE_OUT_STRONG }}
-      className={cn(
-        'group/row @container relative flex items-center transition-[background-color] duration-150',
-        compact
-          ? 'group min-h-14 gap-3 border-t border-divider px-1 py-1 hover-fine:bg-ink/[0.025] dark:hover-fine:bg-white/[0.035]'
-          : 'min-h-[64px] gap-3.5 rounded-md bg-ink/[0.025] px-3 py-2 hover:bg-ink/[0.045] dark:bg-white/[0.035] dark:hover:bg-white/[0.06]',
-      )}
+      className="group @container relative flex min-h-14 items-center gap-3 border-t border-divider py-1 transition-[background-color] duration-150 hover-fine:bg-ink/[0.03]"
     >
       {/* Overdue is the time in --bad-ink plus the word Overdue under the name, never colour alone. */}
-      <span className={cn('w-11 shrink-0 tabular-nums', compact ? 'text-small' : 'text-small font-medium', missed ? 'font-medium text-bad-ink' : compact ? 'text-ink-3' : 'text-ink-2')}>{r.time}</span>
+      <span className={cn('w-12 shrink-0 text-small tabular-nums', missed ? 'font-medium text-bad-ink' : 'text-ink-3')}>{r.time}</span>
       <motion.span
         aria-hidden
         animate={won ? { scale: [1, 1.12, 1], rotate: [0, -8, 0] } : undefined}
         transition={{ duration: 0.4, ease: EASE_OUT_STRONG }}
-        className={cn('grid shrink-0 place-items-center', !compact && 'size-10 rounded-md bg-surface-2')}
+        className="grid shrink-0 place-items-center"
       >
-        {compact ? <Picture of="routine" name={r.name} kind={r.kind} area={r.area} size={32} /> : <RoutineArt name={r.name} kind={r.kind} area={r.area} />}
+        <Picture of="routine" name={r.name} kind={r.kind} area={r.area} size={32} />
       </motion.span>
       <div className="min-w-0 flex-1">
         <PeekLink to={{ type: 'routine', id: r.scheduleId }} className={cn('block truncate rounded-xs text-body font-medium transition-[color] duration-200 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pill', won ? 'text-ink-3' : 'text-ink')}>{r.name}</PeekLink>
@@ -352,7 +343,7 @@ function Row({ r, onToggle, onSkip, compact = false }: { r: AgendaRow; onToggle:
         ) : null}
       </div>
       <Button variant="ghost" size="sm" onClick={onSkip} aria-label={`Skip ${r.name}`}
-        className={cn('text-ink-3', compact ? 'max-sm:hidden [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover-fine:opacity-100 group-focus-within:opacity-100' : 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 max-lg:hidden @max-md:hidden')}>Skip</Button>
+        className="text-ink-3 max-sm:hidden [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">Skip</Button>
       <span className="relative grid place-items-center">
         {won ? <CheckBurst color={r.color} /> : null}
         <CheckButton r={r} onToggle={complete} size="lg" forceDone={won} />
@@ -403,14 +394,14 @@ function CheckBurst({ color }: { color: string }) {
 function DoneRow({ r, onUndo }: { r: AgendaRow; onUndo: () => void }) {
   const skipped = r.status === 'skipped'
   return (
-    <div className="group/row flex h-11 items-center gap-3.5 rounded-[12px] px-3 transition-[background-color] duration-150 hover:bg-ink/[0.03] dark:hover:bg-white/[0.04]">
+    <div className="group/row flex h-11 items-center gap-3 border-t border-divider transition-[background-color] duration-150 hover:bg-ink/[0.03]">
+      <span className="w-12 shrink-0 text-small text-ink-3 tabular-nums">{r.time}</span>
       {/* Done: the same picture, faded and greyed, beside struck-through text. */}
       <Picture of="routine" name={r.name} kind={r.kind} area={r.area} size={20} className="opacity-70 grayscale-[0.5]" />
       <span className="min-w-0 flex-1 truncate text-body text-ink-3 line-through decoration-ink-3/40">{r.name}</span>
       {skipped ? <span className="text-caption text-ink-3">Skipped</span> : null}
       {/* Hover hint only: the check button beside it is the one control (and the one name) for Undo. */}
       <RotateCcw aria-hidden className="size-3.5 text-ink-3 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100" strokeWidth={1.5} />
-      <span className="w-12 shrink-0 text-end text-caption text-ink-3 tabular-nums">{r.time}</span>
       <CheckButton r={r} onToggle={onUndo} size="sm" />
     </div>
   )
@@ -471,45 +462,30 @@ export function Goals({ rows, compact }: { rows: GoalRow[]; /** Today's "All day
   })
 
   return (
-    <ul className={cn('flex flex-col gap-3', compact && 'h-full')}>
+    <ul className={cn('flex flex-col', compact ? 'h-full gap-3' : 'divide-y divide-divider')}>
       {optimistic.map((g) => {
         const done = g.value >= g.target
         const left = Math.max(0, g.target - g.value)
-        const glasses = Math.round(g.target / g.step)
         const ml = g.unit.toLowerCase() === 'ml'
-        if (compact) return <QuantityRow key={g.scheduleId} g={g} done={done} left={left} glasses={glasses} add={add} />
+        if (compact) return <QuantityRow key={g.scheduleId} g={g} done={done} left={left} add={add} />
         return (
-          <li key={g.scheduleId} className="rounded-[16px] p-4" style={{ background: `color-mix(in oklch, ${g.color} 7%, transparent)` }}>
+          <li key={g.scheduleId} className="py-4 first:pt-0 last:pb-0">
             <div className="flex items-start gap-3">
-              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[11px]" style={{ background: `color-mix(in oklch, ${g.color} 16%, transparent)` }}>
-                <RoutineArt name={g.name} kind="routine" area={g.area ?? 'health'} />
-              </span>
+              <Picture of="routine" name={g.name} kind="routine" area={g.area ?? 'health'} size={40} />
               <div className="min-w-0 flex-1">
-                <p className="text-heading font-medium text-ink">{g.name}</p>
-                <p className={cn('mt-0.5 text-caption tabular-nums', done ? 'font-medium text-good' : 'text-ink-3')}>
+                <p className="text-body font-medium text-ink">{g.name}</p>
+                <p className={cn('mt-0.5 text-small tabular-nums', done ? 'font-medium text-good-ink' : 'text-ink-3')}>
                   {done ? `Goal reached · ${fmtAmount(g.value, g.unit)}` : `${fmtAmount(left, g.unit)} to go`}
                   {!done && g.next ? ` · next reminder ${g.next}` : ''}
                 </p>
               </div>
-              <p className="shrink-0 text-right tabular-nums">
-                <span className="text-title leading-none font-medium text-ink">{fmtAmount(g.value, g.unit)}</span>
+              <p className="shrink-0 text-end tabular-nums">
+                <span className="num block text-heading text-ink">{fmtAmount(g.value, g.unit)}</span>
                 <span className="block text-caption text-ink-3">of {fmtAmount(g.target, g.unit)}</span>
               </p>
             </div>
 
-            {/* One segment per glass, so "3 more glasses" is visible at a glance; a bar when that would be too many. */}
-            {glasses <= 24 ? (
-              <div className="mt-3 flex gap-1" role="img" aria-label={`${fmt(g.value)} of ${fmt(g.target)} ${g.unit}`}>
-                {Array.from({ length: glasses }, (_, i) => {
-                  const fill = Math.min(1, Math.max(0, (g.value - i * g.step) / g.step))
-                  return (
-                    <span key={i} className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]">
-                      <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out-quint" style={{ width: `${fill * 100}%`, background: done ? 'var(--good)' : g.color }} />
-                    </span>
-                  )
-                })}
-              </div>
-            ) : <Capsule value={g.value} max={g.target} color={done ? 'var(--good)' : g.color} label={`${g.name} progress`} className="mt-3" />}
+            <Capsule value={g.value} max={g.target} size="sm" color={done ? 'var(--good)' : g.color} label={`${g.name}: ${fmt(g.value)} of ${fmt(g.target)} ${g.unit}`} className="mt-3" />
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
@@ -523,7 +499,7 @@ export function Goals({ rows, compact }: { rows: GoalRow[]; /** Today's "All day
                 ) : null}
               </div>
               {ml ? (
-                <div role="radiogroup" aria-label={`${g.name} daily target`} className="inline-flex rounded-full bg-ink/[0.05] p-0.5 dark:bg-white/[0.06]">
+                <div role="radiogroup" aria-label={`${g.name} daily target`} className="inline-flex rounded-full bg-ink/[0.05] p-0.5">
                   {WATER_TARGETS.map((t) => (
                     <button
                       key={t} type="button" role="radio" aria-checked={g.target === t} onClick={() => g.target !== t && retarget(g, t)}
@@ -555,9 +531,9 @@ function fmt(n: number) {
 
 /**
  * A quantity routine inside Today's plan ("All day"): what is left, the big number (it opens the metric's Peek), one
- * segment per glass and a stepper. Steps are the routine's own step and twice it; Undo is in the toast.
+ * continuous bar and a stepper. Steps are the routine's own step and twice it; Undo is in the toast.
  */
-function QuantityRow({ g, done, left, glasses, add }: { g: GoalRow; done: boolean; left: number; glasses: number; add: (g: GoalRow, amount: number) => void }) {
+function QuantityRow({ g, done, left, add }: { g: GoalRow; done: boolean; left: number; add: (g: GoalRow, amount: number) => void }) {
   const number = (
     <>
       <span className="num block text-heading">{fmtAmount(g.value, g.unit)}</span>
@@ -565,36 +541,23 @@ function QuantityRow({ g, done, left, glasses, add }: { g: GoalRow; done: boolea
     </>
   )
   return (
-    <li className="flex flex-1 flex-col rounded-lg bg-surface-2 p-4">
+    <li className="flex flex-1 flex-col">
       <p className="mb-3 text-small font-medium text-ink-2">All day</p>
       <div className="flex items-center gap-3">
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-md bg-surface">
-          <RoutineArt name={g.name} kind="routine" area={g.area ?? 'health'} className="size-8" />
-        </span>
+        <Picture of="routine" name={g.name} kind="routine" area={g.area ?? 'health'} size={32} />
         <div className="min-w-0 flex-1">
-          <p className="text-heading text-ink">{g.name}</p>
-          <p className={cn('text-small tabular-nums', done ? 'font-medium text-good' : 'text-ink-3')}>
+          <p className="text-body font-medium text-ink">{g.name}</p>
+          <p className={cn('text-small tabular-nums', done ? 'font-medium text-good-ink' : 'text-ink-3')}>
             {g.value === 0 ? 'Tap a glass as you drink' : done ? `Goal reached · ${fmtAmount(g.value, g.unit)}` : `${fmtAmount(left, g.unit)} to go`}
             {!done && g.next ? ` · next reminder ${g.next}` : ''}
           </p>
         </div>
         {g.slug ? (
           <PeekLink to={{ type: 'metric', id: g.slug }} aria-label={`${g.name}: ${fmtAmount(g.value, g.unit)} of ${fmtAmount(g.target, g.unit)}, open details`}
-            className="-m-1 shrink-0 rounded-md p-1 text-end text-ink tabular-nums hover-fine:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-pill dark:hover-fine:bg-white/[0.05]">{number}</PeekLink>
+            className="-m-1 shrink-0 rounded-md p-1 text-end text-ink tabular-nums hover-fine:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-pill">{number}</PeekLink>
         ) : <p className="shrink-0 text-end text-ink tabular-nums">{number}</p>}
       </div>
-      {glasses <= 24 ? (
-        <div className="mt-4 flex gap-0.5" role="img" aria-label={`${fmt(g.value)} of ${fmt(g.target)} ${g.unit}`}>
-          {Array.from({ length: glasses }, (_, i) => {
-            const fill = Math.min(1, Math.max(0, (g.value - i * g.step) / g.step))
-            return (
-              <span key={i} className="relative h-2 flex-1 overflow-hidden rounded-xs bg-ink/[0.08] dark:bg-white/[0.1]">
-                <span className="absolute inset-y-0 left-0 transition-[width] duration-300 ease-out-quint" style={{ width: `${fill * 100}%`, background: done ? 'var(--good)' : g.color }} />
-              </span>
-            )
-          })}
-        </div>
-      ) : <Capsule value={g.value} max={g.target} color={done ? 'var(--good)' : g.color} label={`${g.name} progress`} className="mt-4" />}
+      <Capsule value={g.value} max={g.target} size="sm" color={done ? 'var(--good)' : g.color} label={`${g.name}: ${fmt(g.value)} of ${fmt(g.target)} ${g.unit}`} className="mt-4" />
       <div role="group" aria-label={`Log ${g.name}`} className="mt-auto flex items-center gap-2 pt-4">
         <Button size="sm" variant="secondary" className="h-11 flex-1 grid-md:h-8" disabled={g.value <= 0} onClick={() => add(g, -Math.min(g.step, g.value))} aria-label={`Remove ${fmtAmount(g.step, g.unit)}`}>
           <Minus className="size-3.5" strokeWidth={2} />

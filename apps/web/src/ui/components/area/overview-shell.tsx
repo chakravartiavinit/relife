@@ -10,7 +10,7 @@ import { db, schema } from '@/db'
 import { getUser } from '@/core/user'
 import type { User } from '@/core/user'
 import { cn } from '../../cn'
-import { Card, Skeleton } from '../card'
+import { SectionLabel, Skeleton } from '../card'
 import { Connection } from '../connection'
 import { GridItem, PageGrid } from '../page-grid'
 import { Picture } from '../picture'
@@ -38,7 +38,7 @@ export function OverviewShell({ def, user, today, railTop, trackers = true, chil
         {trackers ? <GridItem className={hasLead ? 'order-2' : 'order-5'}><Suspense fallback={<Skeleton className="h-[420px] rounded-lg" />}><AreaTrackers user={user} def={def} today={today} /></Suspense></GridItem> : null}
         {children ? <GridItem className={cn('@container flex flex-col gap-6 grid-lg:[&>:last-child]:flex-1', hasLead ? 'order-4' : 'order-1')}>{children}</GridItem> : null}
       </div>
-      <Rail span={{ base: 12, lg: 4 }} className="order-3 grid-lg:self-start">
+      <Rail span={{ base: 12, lg: 4 }} className="order-3 gap-8 grid-lg:self-start">
         {railTop}
         <Suspense fallback={<Skeleton className="h-[320px] rounded-lg" />}><TodayRoutines user={user} def={def} /></Suspense>
         <Suspense fallback={null}><AlsoMoves user={user} def={def} today={today} /></Suspense>
@@ -55,15 +55,15 @@ async function AlsoMoves({ user, def, today }: { user: User; def: AreaDef; today
   const next = all.find((p) => !lead || patternKey(p) !== patternKey(lead))
   if (!next) return null
   return (
-    <Card as="div" aria-label="Also moves">
-      <p className="mb-3 text-label text-ink-2">{'change' in next ? 'Also changed this week' : 'Also moves together'}</p>
+    <section aria-labelledby="also-moves" className="flex flex-col gap-3">
+      <SectionLabel rule id="also-moves">{'change' in next ? 'Also changed this week' : 'Also moves together'}</SectionLabel>
       <Connection {...next} today={today} />
-    </Card>
+    </section>
   )
 }
 
 const DAY = 86_400_000
-const ROW = 'grid min-h-14 grid-cols-[32px_minmax(0,1fr)_16px] items-center gap-x-3 px-5 py-2 transition-colors duration-150 ease-out-quint hover-fine:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pill'
+const ROW = 'grid min-h-14 grid-cols-[32px_minmax(0,1fr)_16px] items-center gap-x-3 px-1 py-2 transition-colors duration-150 ease-out-quint hover-fine:bg-ink/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pill'
 
 /** All metrics (every tracker is a row on Trends) and the sources that feed the area, with the one problem if there is one. */
 async function LinkRows({ user, def, today }: { user: User; def: AreaDef; today: string }) {
@@ -81,7 +81,7 @@ async function LinkRows({ user, def, today }: { user: User; def: AreaDef; today:
   const problem = failing ? `${name(failing.connectorId)} sync is failing` : stale ? `${name(stale.connectorId)} last synced ${Math.round((Date.now() - stale.lastSyncAt!.getTime()) / DAY)} days ago` : null
   const chevron = <ChevronRight aria-hidden className="size-4 text-ink-3" strokeWidth={1.5} />
   return (
-    <Card as="div" className="p-0 *:rounded-none [&>:first-child]:rounded-t-lg [&>:last-child]:rounded-b-lg [&>*+*]:shadow-[0_-1px_0_var(--divider)]">
+    <div className="divide-y divide-divider border-y border-divider">
       <Link href={`/${def.slug}/trends`} className={ROW}>
         <ChartLine aria-hidden className="size-5 justify-self-center text-ink-3" strokeWidth={1.5} />
         <span className="min-w-0"><span className="block text-body font-medium text-ink">All metrics</span><span className="block truncate text-small text-ink-3">{count ? `${count} ${count === 1 ? 'number, opens its trend' : 'numbers, each opens its trend'}` : 'Nothing tracked here yet'}</span></span>
@@ -92,6 +92,6 @@ async function LinkRows({ user, def, today }: { user: User; def: AreaDef; today:
         <span className="min-w-0"><span className="block text-body font-medium text-ink">{rows.length ? `${rows.length} source${rows.length === 1 ? '' : 's'}` : 'No sources yet'}</span><span className={`block truncate text-small ${problem ? 'text-warn-ink' : 'text-ink-3'}`}>{problem ?? (rows.length ? 'All syncing' : 'Connect one to fill this in')}</span></span>
         {chevron}
       </Link>
-    </Card>
+    </div>
   )
 }

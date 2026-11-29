@@ -6,7 +6,7 @@ import type { PeekRef } from '@/domain/peek'
 import type { Status } from '@/domain/status-of'
 import { needsLookFirst, trackerLine, trackerStatus } from '@/domain/tracker-row'
 import type { PictureRef } from '../../picture'
-import { Card, CardHeader } from '../card'
+import { CardHeader } from '../card'
 import { CardLink } from './card-link'
 import { Fold } from '../fold'
 import { StatusRow } from '../status-row'
@@ -44,10 +44,10 @@ export function TrackerRows({ rows, trendsHref }: { rows: Row[]; trendsHref?: st
   const shown = rows.slice(0, SHOWN), rest = rows.slice(SHOWN)
   const row = (r: Row) => <StatusRow key={r.key} picture={r.picture} name={r.name} line={r.line} status={r.status} peek={r.peek} />
   return (
-    <Card aria-labelledby="trackers-heading">
+    <section aria-labelledby="trackers-heading">
       <CardHeader title={<span id="trackers-heading">Against your targets</span>} description="This week, what needs you first" action={trendsHref ? <CardLink href={trendsHref}>Trends</CardLink> : undefined} />
       {rows.length ? (
-        <div>
+        <div className="border-t border-divider">
           {shown.map(row)}
           {rest.length ? (
             <Fold title={`${rest.length} more`} summary={rest.map((r) => r.name).join(', ')} className="mt-1">
@@ -55,8 +55,8 @@ export function TrackerRows({ rows, trendsHref }: { rows: Row[]; trendsHref?: st
             </Fold>
           ) : null}
         </div>
-      ) : <p className="text-small text-ink-3">Nothing to compare yet. Numbers show up here as soon as they are logged or synced.</p>}
-    </Card>
+      ) : <p className="border-t border-divider pt-3 text-small text-ink-3">Nothing to compare yet. Numbers show up here as soon as they are logged or synced.</p>}
+    </section>
   )
 }
 

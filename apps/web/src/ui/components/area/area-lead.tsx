@@ -50,7 +50,7 @@ export async function AreaLead({ user, def, today }: { user: User; def: AreaDef;
         action={<span className="flex items-center gap-3"><StatusWord status={trackerStatus(t, tile)} /><PeekLink to={{ type: 'metric', id: t.slug }} className={buttonLinkClass('hidden text-small @lg:inline')}>See the days</PeekLink></span>}
       />
       <LeadChart data={points} color={def.color} unit={t.unit ?? undefined} reference={reference ?? undefined} direction={t.direction} label={`${t.name}, last 28 days`} height={240} />
-      {link ? <div className="rounded-md bg-surface-2 p-4"><Connection {...link} /></div> : null}
+      {link ? <div className="border-t border-divider pt-4"><Connection {...link} /></div> : null}
     </Card>
   )
 }

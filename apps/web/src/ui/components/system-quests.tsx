@@ -69,7 +69,7 @@ export function SystemQuests({ quests, difficulty, hasData, timezone, recovery, 
         {compact ? <p className="text-small font-medium text-ink-3">The System, today</p> : <p className="text-small font-medium text-pill-ink">[System]</p>}
         <span className="flex items-center gap-2 text-caption text-ink-3 tabular-nums">
           <span title={`Difficulty ${difficulty} of 5: it rises as you clear quests and eases after misses.`} className="flex items-center gap-0.5" aria-label={`Difficulty ${difficulty} of 5`}>
-            {[1, 2, 3, 4, 5].map((i) => <span key={i} aria-hidden className="h-2.5 w-1 rounded-full" style={{ background: i <= difficulty ? 'var(--pill)' : 'var(--hairline)' }} />)}
+            {[1, 2, 3, 4, 5].map((i) => <span key={i} aria-hidden className="h-2.5 w-1 rounded-full" style={{ background: i <= difficulty ? 'var(--ink-2)' : 'var(--hairline)' }} />)}
           </span>
           {left && dailies.some((q) => q.status === 'active') ? <span>· {left} left</span> : null}
         </span>
@@ -135,7 +135,7 @@ export function RecoveryPanel({ recovery }: { recovery: RecoveryView }) {
   const preview = recovery.preview
   const saved = recovery.choice
   return (
-    <section aria-label="Recovery choices" aria-busy={pending} className="mb-4 rounded-[14px] bg-ink/[0.025] p-3 dark:bg-white/[0.035]">
+    <section aria-label="Recovery choices" aria-busy={pending} className="mb-4 rounded-md bg-ink/[0.03] p-3">
       {saved ? (
         <div role="status" className="flex flex-col gap-2.5">
           <h3 className="flex items-center gap-1.5 text-small font-medium text-ink"><Check className="size-4 text-good" strokeWidth={2} aria-hidden />{saved === 'rest' ? 'Rest today is saved.' : saved === 'smaller' ? 'Your smaller step is saved.' : 'Priorities review selected.'}</h3>
@@ -202,7 +202,7 @@ function QuestRow({ q }: { q: SystemQuestItem }) {
   const neutral = q.status === 'unverified' || q.status === 'cancelled'
   return (
     <li
-      className={cn('flex gap-3 rounded-[14px] p-3 transition-[background-color] duration-150', !done && !failed && 'bg-ink/[0.025] dark:bg-white/[0.035]')}
+      className={cn('flex gap-3 rounded-[14px] p-3 transition-[background-color] duration-150', !done && !failed && 'bg-ink/[0.03]')}
       style={done ? { background: 'color-mix(in oklch, var(--good) 7%, transparent)' } : failed ? { background: 'color-mix(in oklch, var(--bad) 5%, transparent)' } : undefined}
     >
       {/* self-start: a stretched wrapper would be as tall as the row and drop the rank badge to the row's bottom. */}

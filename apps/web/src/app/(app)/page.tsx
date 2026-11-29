@@ -22,7 +22,7 @@ import { systemBoard } from '@/core/system'
 import { xpSummary } from '@/core/xp'
 import { onboardingSteps } from '@/ui/components/onboarding'
 import { Agenda, Goals } from '@/ui/components/agenda'
-import { Card, CardHeader, Skeleton } from '@/ui/components/card'
+import { CardHeader, SectionLabel, Skeleton } from '@/ui/components/card'
 import { GridItem, PageGrid } from '@/ui/components/page-grid'
 import { Rail } from '@/ui/components/rail'
 import { Bar } from '@/ui/components/capsule'
@@ -88,7 +88,7 @@ async function Today() {
           <Suspense fallback={<Skeleton className="h-[600px] rounded-lg grid-lg:h-[640px]" />}><Plan user={user} /></Suspense>
           <Suspense fallback={<Skeleton className="h-[520px] rounded-lg grid-md:h-[400px] @max-[40rem]:order-1" />}><Pulse user={user} /></Suspense>
         </GridItem>
-        <Rail span={{ base: 12, lg: 4 }} pairs as="aside" aria-label="Also today" className="self-start @max-[40rem]:contents">
+        <Rail span={{ base: 12, lg: 4 }} pairs as="aside" aria-label="Also today" className="gap-x-10 gap-y-8 self-start @max-[40rem]:contents">
           <Suspense fallback={null}><Attention user={user} /></Suspense>
           <Suspense fallback={null}><Worth user={user} /></Suspense>
           <Suspense fallback={null}><Goal user={user} /></Suspense>
@@ -153,10 +153,10 @@ async function Worth({ user }: { user: User }) {
   const link = worthKnowing(patterns.links)
   if (!link) return null
   return (
-    <Card aria-labelledby="worth-h" className="flex flex-col gap-3">
-      <h2 id="worth-h" className="text-label text-ink-2">Worth knowing</h2>
+    <section aria-labelledby="worth-h" className="flex flex-col gap-3">
+      <SectionLabel rule id="worth-h">Worth knowing</SectionLabel>
       <Connection link={link} today={today} spark />
-    </Card>
+    </section>
   )
 }
 
@@ -185,12 +185,12 @@ async function Plan({ user }: { user: User }) {
   const now = formatTime(new Date(), user.timezone)
   const water = goals.length ? <Goals rows={goals} compact /> : undefined
   return (
-    <Card id="quest-log" className="flex scroll-mt-6 flex-col p-5 grid-md:p-6">
+    <section id="quest-log" aria-label="Today’s plan" className="flex scroll-mt-6 flex-col">
       <CardHeader
         title="Today’s plan" className="mb-3"
         action={<Link href="/plan/routines" className={buttonLinkClass('text-small', { target: true })}>Edit in Plan</Link>}
       />
-      {total ? <Bar value={done} max={total} label={`Today’s plan: ${done} of ${total} done`} className="mb-5" /> : null}
+      {total ? <Bar value={done} max={total} label={`Today’s plan: ${done} of ${total} done`} className="mb-6" /> : null}
       {rows.length ? (
         <Agenda rows={rows} timeline={{ now, lead: water }} />
       ) : goals.length ? water : (
@@ -201,7 +201,7 @@ async function Plan({ user }: { user: User }) {
           secondary={<CaptureButton />}
         />
       )}
-    </Card>
+    </section>
   )
 }
 

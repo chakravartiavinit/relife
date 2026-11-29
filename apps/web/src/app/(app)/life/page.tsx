@@ -26,10 +26,10 @@ export default function LifePage() {
         <GridItem span={{ base: 12, lg: 8 }} className="self-start">
           <Suspense fallback={<LedgerSkeleton />}><Areas /></Suspense>
         </GridItem>
-        <Rail span={{ base: 12, lg: 4 }} pairs as="aside" aria-label="This week across areas" className="self-start">
+        <Rail span={{ base: 12, lg: 4 }} as="aside" aria-label="This week across areas" className="gap-6 self-start">
           {/* No skeleton: most weeks no cross-area connection qualifies and the card is left out, so a placeholder would jump. */}
           <Suspense fallback={null}><Connections /></Suspense>
-          <Suspense fallback={<Skeleton className="h-[250px] rounded-lg" />}><Balance /></Suspense>
+          <Suspense fallback={<Skeleton className="h-[200px] rounded-lg" />}><Balance /></Suspense>
         </Rail>
       </PageGrid>
     </div>
