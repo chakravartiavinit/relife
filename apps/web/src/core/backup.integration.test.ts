@@ -89,7 +89,12 @@ test('backup and restore round trip, key checks and safety backup', { skip: !ena
   assert.equal(readFileSync(join(tmp, 'scratch', 'vapid.json'), 'utf8'), vapid, 'the push keys travel with the subscriptions')
   assert.ok(!readdirSync(process.env.RELIFE_BACKUP_DIR!).some((n) => n.includes('pre-restore')), 'an empty database needs no safety backup')
 
-  // 3. Restoring over a database that has data takes a pre-restore safety backup first.
+  // 3. Restoring over a database that has data takes a pre-restore safety backup first. The copy carries the worker
+  // heartbeat mock:seed wrote moments ago, and restore refuses while a worker looks alive, so age it: without this the
+  // test passes only when it runs more than 3 minutes after the seed.
+  const scratch = postgres(urlFor(scratchName), { max: 1, onnotice: () => {} })
+  await scratch`update heartbeats set at = now() - interval '1 hour' where name = 'worker'`
+  await scratch.end()
   const again = restore(plain.file, [], { RELIFE_DATA_DIR: join(tmp, 'scratch'), RELIFE_BACKUP_DIR: join(tmp, 'scratch-backups') })
   assert.equal(again.status, 0, again.stdout + again.stderr)
   assert.ok(readdirSync(join(tmp, 'scratch-backups')).some((n) => n.includes('-pre-restore.tar.gz')), again.stdout)

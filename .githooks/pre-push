@@ -1,6 +1,9 @@
 #!/bin/sh
 # Typecheck and tests must pass before anything leaves this machine.
 set -e
+# Logs go in a private folder, so two pushes at once (two clones, or a worktree) never share or overwrite one.
+logs=$(mktemp -d "${TMPDIR:-/tmp}/relife-prepush.XXXXXX")
+trap 'rm -rf "$logs"' EXIT
 echo "pre-push: typecheck" >&2
 npm run --silent typecheck
 echo "pre-push: tokens and brand" >&2
@@ -17,21 +20,21 @@ if [ -n "$(git status --porcelain apps/web/drizzle)" ]; then
   exit 1
 fi
 rc=0
-(cd apps/web && $limit npx drizzle-kit generate </dev/null >/tmp/relife-prepush-drizzle.log 2>&1) || rc=$?
+(cd apps/web && $limit npx drizzle-kit generate </dev/null >"$logs/drizzle.log" 2>&1) || rc=$?
 if [ "$rc" -ne 0 ] || [ -n "$(git status --porcelain apps/web/drizzle)" ]; then
-  tail -5 /tmp/relife-prepush-drizzle.log >&2
+  tail -5 "$logs/drizzle.log" >&2
   echo "Schema changed: run \`npm run db:generate\` and commit apps/web/drizzle. Push blocked." >&2
   [ "$rc" -eq 0 ] && echo "(The migration just generated is in apps/web/drizzle: review it, then commit.)" >&2
   exit 1
 fi
 echo "pre-push: tests" >&2
-npm test --silent > /tmp/relife-prepush.log 2>&1 || { tail -30 /tmp/relife-prepush.log >&2; echo "Tests failed. Push blocked." >&2; exit 1; }
+npm test --silent > "$logs/test.log" 2>&1 || { tail -30 "$logs/test.log" >&2; echo "Tests failed. Push blocked." >&2; exit 1; }
 
 # Mac app and the shared contract fixtures: only where Swift exists and only when they changed.
 if [ "$(uname)" = "Darwin" ] && [ -f apps/mac/Package.swift ] && command -v swift >/dev/null 2>&1; then
   upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo origin/main)
   if git diff --name-only "$upstream"...HEAD 2>/dev/null | grep -qE '^(apps/mac/|packages/contract/fixtures/)'; then
     echo "pre-push: swift test" >&2
-    swift test --package-path apps/mac >/tmp/relife-prepush-swift.log 2>&1 || { tail -30 /tmp/relife-prepush-swift.log >&2; echo "swift test failed. Push blocked." >&2; exit 1; }
+    swift test --package-path apps/mac >"$logs/swift.log" 2>&1 || { tail -30 "$logs/swift.log" >&2; echo "swift test failed. Push blocked." >&2; exit 1; }
   fi
 fi
