@@ -34,23 +34,24 @@ export function Capsule({
 }
 
 /**
- * The segmented stat bar of the Character sheet: XP, area level and goal progress. Same props and ARIA as `Capsule`.
- * `segments` equal cells (default 10) with 2px gaps; whole cells fill in `color`, the last one by its fraction.
+ * The stat bar of the Character sheet: XP, area level and goal progress. Same props and ARIA as `Capsule`.
+ * One continuous fill on a quiet track (the number beside it says the level). `segments` is kept for callers; it no
+ * longer draws cells.
  */
 export function LevelBar({
-  value, max = 1, color = 'var(--pill)', size = 'md', segments = 10, label, className,
+  value, max = 1, color = 'var(--pill)', size = 'md', label, className,
 }: {
   value: number
   max?: number
   color?: string
   size?: 'sm' | 'md' | 'lg'
+  /** @deprecated the bar is continuous now; ignored. */
   segments?: number
   label?: string
   className?: string
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0
-  const filled = pct * segments
-  const h = { sm: 'h-1.5', md: 'h-2', lg: 'h-2.5' }[size]
+  const h = { sm: 'h-1', md: 'h-1.5', lg: 'h-2' }[size]
   return (
     <div
       role="progressbar"
@@ -58,16 +59,12 @@ export function LevelBar({
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={Math.min(value, max)}
-      className={cn('flex w-full gap-0.5', h, className)}
+      className={cn('relative w-full overflow-hidden rounded-full bg-ink/[0.08]', h, className)}
     >
-      {Array.from({ length: segments }, (_, i) => {
-        const part = Math.max(0, Math.min(1, filled - i))
-        return (
-          <span key={i} className="relative flex-1 overflow-hidden rounded-xs bg-ink/[0.08]">
-            {part > 0 ? <span className="absolute inset-y-0 left-0 transition-[width] duration-300 ease-out-quint" style={{ width: `${part * 100}%`, background: color }} /> : null}
-          </span>
-        )
-      })}
+      <span
+        className="reveal-fill absolute inset-0 rounded-full"
+        style={{ background: color, '--fill': `${pct * 100}%` } as React.CSSProperties}
+      />
     </div>
   )
 }
@@ -83,7 +80,7 @@ export function CapsuleGauge({ value, max, color, label }: { value: number; max:
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={value}
-        className="relative h-14 w-6 overflow-hidden rounded-full bg-white/70 shadow-[inset_0_0_0_1.5px_oklch(0.178_0_0/0.85)] dark:bg-white/10 dark:shadow-[inset_0_0_0_1.5px_oklch(1_0_0/0.5)]"
+        className="relative h-14 w-6 overflow-hidden rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--ink-2)]"
       >
         <div
           className="absolute inset-0 transition-[clip-path] duration-300 ease-out-quint"

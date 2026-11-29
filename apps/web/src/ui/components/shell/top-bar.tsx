@@ -10,19 +10,17 @@ import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, Breadcr
 import { openCapture, prefetchCapture } from '../capture/capture-data'
 import { Wordmark } from '../logo'
 
-// Top bar. Laptop (≥ lg): sticky, 72px, left the breadcrumb, centre the Capture field. The sync dot, Coach count and level
-// avatar live in the sidebar there, so the right column is empty room that keeps Capture centred. Phone: 56px, wordmark
-// and the two status pieces (sync, avatar); it scrolls away.
-// Columns share the room 1.2 : 2 : 1 (Capture stops at 520px), so the breadcrumb gets a column to itself and never runs
-// into the Capture field; what does not fit it folds (see Crumbs).
+// Top bar. Laptop (≥ lg): sticky, `--topbar-h` tall, opaque with a ruled baseline: the breadcrumb on the left, the Capture
+// field on the right, where the page's right column starts. The sync dot, Coach count and level avatar live in the sidebar
+// there. Phone: 56px, wordmark and the two status pieces (sync, avatar); it scrolls away.
+// The breadcrumb takes the rest of the row and never runs into the Capture field; what does not fit it folds (see Crumbs).
 
-/** Stays 72px (`--topbar-h`, which also sets where the Sheet panel starts). */
+/** `--topbar-h` tall (it also sets where the Sheet panel starts). */
 export function TopBar({ date }: { date: ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 hidden h-[var(--topbar-h)] grid-cols-[minmax(0,1.2fr)_minmax(200px,2fr)_minmax(0,1fr)] items-center gap-6 bg-[color-mix(in_oklch,var(--bg)_86%,transparent)] pr-10 pl-7 backdrop-blur-md lg:grid">
+    <header className="sticky top-0 z-30 hidden h-[var(--topbar-h)] grid-cols-[minmax(0,1fr)_minmax(240px,400px)] items-center gap-8 border-b border-divider bg-bg pr-10 pl-7 lg:grid">
       <Suspense fallback={null}><Crumbs date={date} /></Suspense>
-      <div className="flex min-w-0 justify-center"><CaptureField /></div>
-      <div aria-hidden />
+      <CaptureField />
     </header>
   )
 }
@@ -82,7 +80,7 @@ function Crumbs({ date }: { date: ReactNode }) {
   const page = (i: number) => (
     <BreadcrumbItem key={last.path} className={step === LAST_STEP ? 'min-w-0' : 'shrink-0'}>
       {i > 0 ? <BreadcrumbSeparator /> : null}
-      <BreadcrumbPage className="block truncate text-heading">{last.label}</BreadcrumbPage>
+      <BreadcrumbPage className="block truncate text-body font-medium">{last.label}</BreadcrumbPage>
     </BreadcrumbItem>
   )
   // What each step shows: the crumbs from `keep` on stay, the ones before `hide` fold into the `…`.
@@ -109,7 +107,7 @@ function Crumbs({ date }: { date: ReactNode }) {
 
 /**
  * The one visible "do anything" entry: a button styled as a field. Click, ⌘K, or just typing opens Capture, and the
- * first character typed carries into its input. 520px, 44px tall, 40px+ hit area. Hovering or focusing it starts
+ * first character typed carries into its input. Up to 400px, 36px tall plus a 40px+ hit area. Hovering or focusing it starts
  * fetching Capture's suggestions.
  */
 function CaptureField() {
@@ -123,11 +121,11 @@ function CaptureField() {
       onPointerEnter={prefetchCapture}
       onFocus={prefetchCapture}
       onKeyDown={(e) => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ') { e.preventDefault(); openCapture(e.key) } }}
-      className="flex h-11 w-full max-w-[520px] items-center gap-2.5 rounded-full bg-surface pr-2 pl-4 text-left text-body text-ink-3 shadow-1 transition-[color] duration-150 ease-out-quint hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-pill"
+      className="relative flex h-9 w-full items-center gap-2.5 rounded-md bg-surface pr-1.5 pl-3 text-left text-small text-ink-3 shadow-1 transition-[color,background-color] duration-150 ease-out-quint after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover-fine:bg-surface-2 hover-fine:text-ink-2 focus-visible:outline-2 focus-visible:outline-pill"
     >
-      <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-bg"><Plus className="size-4" strokeWidth={1.5} /></span>
-      <span className="flex-1 truncate">Log, check off or ask…</span>
-      <kbd className="rounded-xs bg-surface-2 px-1.5 text-caption leading-5 font-medium text-ink-3 shadow-[inset_0_0_0_1px_var(--hairline)]">⌘K</kbd>
+      <Plus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+      <span className="flex-1 truncate">Log, check off or ask</span>
+      <kbd className="rounded-xs px-1.5 text-caption leading-5 font-medium text-ink-3 shadow-[inset_0_0_0_1px_var(--hairline),inset_0_-1px_0_var(--hairline)]">⌘K</kbd>
     </button>
   )
 }

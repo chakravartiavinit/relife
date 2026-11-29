@@ -34,6 +34,8 @@ export type PictureRef =
   | { of: 'library'; id: string; title: string; provider?: string | null; image?: boolean; iconOnly?: boolean }
 
 export type PictureSpec =
+  /** A destination or an area: its line glyph (`NavItem.icon`) on a quiet well, in the area's colour when it has one. */
+  | { type: 'glyph'; href: string; color?: string }
   /** A logo on a white plate with a hairline. `fill` is an app icon that fills the whole plate. */
   | { type: 'logo'; src: string; fill: boolean }
   /** A 3D picture (Fluent emoji): no plate, no colour behind it. `lit` puts a light plate behind it in dark mode, for art
@@ -87,12 +89,11 @@ const PROVIDERS: [RegExp, string][] = [
 const LAPTOP = '/hobbies/coding.png'
 const PHONE = '/routines/phone.png'
 
-/** The nav picture for an href, a label or an area key. */
-function navArt(to: string): string | undefined {
+/** The destination for an href, a label or an area key. */
+export function navItem(to: string) {
   const key = to.trim().toLowerCase()
   const href = key === 'relationships' ? '/people' : key.startsWith('/') ? key : `/${key}`
-  const item = NAV.flatMap((g) => g.items).find((i) => i.href === href || i.label.toLowerCase() === key)
-  return item?.picture
+  return NAV.flatMap((g) => g.items).find((i) => i.href === href || i.label.toLowerCase() === key)
 }
 
 function categoryArt(name: string): PictureSpec {
@@ -108,8 +109,8 @@ export function pictureSpec(ref: PictureRef): PictureSpec {
   switch (ref.of) {
     case 'nav':
     case 'area': {
-      const src = navArt(ref.to)
-      return src ? art(src) : { type: 'letter', name: ref.to }
+      const item = navItem(ref.to)
+      return item ? { type: 'glyph', href: item.href, ...(item.color ? { color: item.color } : {}) } : { type: 'letter', name: ref.to }
     }
     case 'routine':
     case 'tracker': return art(routineArt(ref.name, ref.kind ?? '', ref.area ?? ''))

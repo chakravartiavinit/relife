@@ -8,7 +8,7 @@ import { cn } from '../cn'
  *             one brief line, Why?
  *   Tab · Tab · Tab                                              actions (Log health, New goal)
  *
- * The halftone sits in the top-right corner behind the summary. It has its own grid of 12 columns that follows the
+ * The head has its own grid of 12 columns that follows the
  * page's `PageGrid` (container queries on the head itself), so the summary is the same width as the rail below:
  * 4 of 12 from 960px, 5 of 12 from 640px. On a phone it is one column: with tabs, the actions move up beside the title (make them an
  * icon button there), without tabs they wrap under the brief; the summary goes under the brief and the tabs row scrolls sideways.
@@ -26,7 +26,7 @@ export function PageHead({ capsule, label, title, brief, summary, tabs, actions,
   tabs?: React.ReactNode
   /** Page actions. At the right end of the tabs row (beside the title on a phone); without tabs, in the head's right column. */
   actions?: React.ReactNode
-  /** The area's colour for the halftone. */
+  /** The area's colour: the head's ruled baseline carries a short mark in it. */
   tone?: string
   className?: string
 }) {
@@ -43,7 +43,6 @@ export function PageHead({ capsule, label, title, brief, summary, tabs, actions,
   ) : null
   return (
     <header className={cn('@container relative isolate mb-6', className)}>
-      <div aria-hidden className="halftone -z-10 top-0 right-0 h-32 w-80" style={{ '--tone': tone } as React.CSSProperties} />
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-4 grid-md:grid-cols-12">
         <div className={cn('col-start-1 row-start-1 flex min-w-0 items-center gap-4', !(actions && tabs) && 'col-span-2', summary ? 'grid-md:col-[1/8] grid-lg:col-[1/9]' : 'grid-md:col-[1/13]')}>
           {capsule}

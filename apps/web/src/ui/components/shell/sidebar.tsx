@@ -14,7 +14,7 @@ import { CountPill } from './count-pill'
 import { rowStatus } from './nav-status'
 import { useLifeOpen, useSidebarRail } from './sidebar-state'
 
-// Desktop sidebar (≥ lg): 240px, or a 72px rail. One list of 34px rows, each a 3D picture, the name and its status for
+// Desktop sidebar (≥ lg): 240px, or a 72px rail. One list of 34px rows, each a line glyph, the name and its status for
 // today ("5 of 11", "3 left", a check, the Coach count); at the foot the You card (sidebar-profile.tsx), the sync line,
 // the theme toggle and the collapse button. The choice is remembered (shell/sidebar-state.ts) and drawn from
 // <html data-sidebar> before paint by the `rail:` variant: the same elements switch layout, nothing is rendered twice.
@@ -50,10 +50,10 @@ export function Sidebar({ nav, you, sync, mock }: Slots) {
     // `lg:flex` so the aside stretches to the page's height and its sticky panel can stay in view while the page scrolls.
     <div className="hidden shrink-0 lg:flex">
       <aside aria-label="Sidebar" data-sidebar-panel className="relative z-20 w-60 shrink-0 rail:w-[72px]">
-        <div className="sticky top-0 flex h-svh flex-col overflow-hidden border-r border-divider px-3 pt-5 pb-3 rail:items-center rail:overflow-visible rail:px-0">
+        <div className="sticky top-0 flex h-svh flex-col overflow-hidden border-r border-divider px-3 pt-4 pb-3 rail:items-center rail:overflow-visible rail:px-0">
           <div className="flex h-10 shrink-0 items-center px-2 rail:justify-center rail:px-0">
             <Link href="/" aria-label={`${brand.name}, Today`} className="relative rounded-sm after:absolute after:inset-[-4px] after:content-[''] focus-visible:outline-2 focus-visible:outline-pill">
-              <Wordmark className="h-[30px] rail:hidden" />
+              <Wordmark className="h-[26px] rail:hidden" />
               <CapsuleMark className="hidden size-9 rail:block" />
             </Link>
           </div>
@@ -61,7 +61,7 @@ export function Sidebar({ nav, you, sync, mock }: Slots) {
           <div className="scroll-fade -mx-1 mt-2 -mb-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 py-2 rail:mx-0 rail:w-full rail:overflow-visible rail:mask-none rail:px-0">
             {nav}
           </div>
-          <div className="mt-3 w-full shrink-0">{you}</div>
+          <div className="mt-3 w-full shrink-0 border-t border-divider pt-3 rail:border-t-0 rail:pt-0">{you}</div>
           <SidebarFoot sync={sync} />
         </div>
       </aside>
@@ -132,10 +132,10 @@ function LifeFold() {
 }
 
 /**
- * One destination: picture, name, status. Colour is the only thing that changes between states (150ms); the active row
- * lifts onto a surface with a hairline. In the rail the row is a 48 x 40 cell: the name goes to screen readers only, the
- * status becomes a ring or check on the picture (the Coach count stays a pill), and a tooltip grows from its left edge on
- * hover (fine pointers) or keyboard focus.
+ * One destination: glyph, name, status. Colour is the only thing that changes between states (150ms); the active row
+ * steps onto a surface with a hairline and its glyph darkens to ink. In the rail the row is a 48 x 40 cell: the name goes
+ * to screen readers only, the status becomes a ring or check on the glyph (the Coach count stays a pill), and a tooltip
+ * grows from its left edge on hover (fine pointers) or keyboard focus.
  */
 function Row({ item, path, status, tour }: { item: NavItem; path: string; status?: NavStatus; tour?: string }) {
   const active = isActive(path, item.href)
@@ -146,13 +146,14 @@ function Row({ item, path, status, tour }: { item: NavItem; path: string; status
       aria-current={active ? 'page' : undefined}
       data-tour={tour}
       className={cn(
-        'group relative grid h-[34px] grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md pr-2.5 pl-2 text-body transition-colors duration-150 ease-out-quint focus-visible:outline-2 focus-visible:outline-pill',
+        'group relative grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md pr-2.5 pl-2.5 text-body transition-colors duration-150 ease-out-quint focus-visible:outline-2 focus-visible:outline-pill',
         'rail:mx-auto rail:h-10 rail:w-12 rail:grid-cols-1 rail:place-items-center rail:p-0',
-        active ? 'bg-surface font-medium text-ink shadow-[inset_0_0_0_1px_var(--hairline)] [--halo:var(--surface)]' : 'text-ink-2 [--halo:var(--bg)] hover-fine:bg-surface-2 hover-fine:text-ink',
+        active ? 'bg-surface font-medium text-ink shadow-[inset_0_0_0_1px_var(--hairline)] [--halo:var(--surface)]' : 'text-ink-2 [--halo:var(--bg)] hover-fine:bg-ink/[0.05] hover-fine:text-ink',
       )}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- small local PNG */}
-      <span className="grid size-6 place-items-center">{item.picture ? <img src={item.picture} alt="" width={20} height={20} className="size-5 outline-none" /> : null}</span>
+      <span className={cn('grid size-5 place-items-center transition-colors duration-150 ease-out-quint', active ? 'text-ink' : 'text-ink-3 group-hover-fine:text-ink-2')}>
+        <item.icon className="size-[18px]" strokeWidth={1.5} aria-hidden />
+      </span>
       <span className="truncate rail:sr-only">{item.label}</span>
       {st.text || st.done ? (
         <span className={cn('flex items-center gap-1 text-caption tabular-nums rail:hidden', st.done ? 'text-good' : 'text-ink-3')}>
@@ -191,7 +192,7 @@ function SidebarFoot({ sync }: { sync: ReactNode }) {
         aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
         aria-keyshortcuts="Control+\ Meta+\"
         title={`${rail ? 'Expand' : 'Collapse'} sidebar (⌘\\)`}
-        className="relative grid size-8 place-items-center rounded-sm text-ink-2 transition-[background-color,color,scale] duration-150 ease-out-quint after:absolute after:inset-[-4px] after:content-[''] hover-fine:bg-ink/[0.05] hover-fine:text-ink active:scale-96 focus-visible:outline-2 focus-visible:outline-pill"
+        className="relative grid size-8 place-items-center rounded-md text-ink-3 transition-[background-color,color,scale] duration-150 ease-out-quint after:absolute after:inset-[-4px] after:content-[''] hover-fine:bg-ink/[0.05] hover-fine:text-ink active:scale-96 focus-visible:outline-2 focus-visible:outline-pill"
       >
         {rail ? <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftClose className="size-[18px]" strokeWidth={1.5} />}
       </button>

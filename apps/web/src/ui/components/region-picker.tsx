@@ -78,7 +78,7 @@ function Picker({ options, value, defaultValue, onChange, name, id, suggested = 
       value={key}
       keywords={[o.label, o.hint, ...o.keywords]}
       onSelect={() => pick(o.value)}
-      className="flex h-10 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-small text-ink data-[selected=true]:bg-ink/[0.05] dark:data-[selected=true]:bg-white/[0.06]"
+      className="flex h-10 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-small text-ink data-[selected=true]:bg-ink/[0.06]"
     >
       <Flag f={o.flag} />
       <span className="min-w-0 flex-1 truncate">{o.label}</span>

@@ -7,11 +7,12 @@ import { CircleCheck, Plus } from 'lucide-react'
 import { closed, type NavStatus } from '@/domain/shell'
 import { cn } from '../../cn'
 import { openCapture, prefetchCapture } from '../capture/capture-data'
+import { Picture } from '../picture'
 import { isActive, LIFE_CHILDREN, LIFE_HUB, NAV, visibleLifeChildren, type NavItem } from '../nav'
 import { CountPill } from './count-pill'
 import { rowStatus } from './nav-status'
 
-// Phone tab bar: Today, Life, a raised ink + (Capture), Plan, Coach with its count; each a 3D picture over its name. Life
+// Phone tab bar: Today, Life, an ink + (Capture), Plan, Coach with its count; each a line glyph over its name. Life
 // opens a tray (Overview, the six areas with today's state, Time) that grows from the Life tab. You is the avatar in the
 // top bar. Status arrives as `NavStatus` from a Suspense island (shell-status.tsx); until it does the tabs are just names.
 
@@ -29,9 +30,8 @@ export function TabBarFallback() {
   return <TabBarView path="" />
 }
 
-function Picture({ src, className }: { src?: string; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- small local PNG
-  return src ? <img src={src} alt="" width={26} height={26} className={cn('size-[26px] outline-none', className)} /> : null
+function Glyph({ item }: { item: NavItem }) {
+  return <item.icon aria-hidden className="size-[22px]" strokeWidth={1.5} />
 }
 
 /**
@@ -75,7 +75,7 @@ export function TabBarView({ areas, status, path, demo }: { areas?: string[]; st
     return (
       <Link key={t.href} href={t.href} aria-current={active ? 'page' : undefined} className={label(active)}>
         <span className={cn(ind, active && !open && 'bg-surface-3')}>
-          <Picture src={t.picture} />
+          <Glyph item={t} />
           {st.count ? <CountPill n={st.count} className="absolute -top-[3px] left-[34px] h-[18px] min-w-[18px] px-1 text-label shadow-[0_0_0_2px_var(--bg)]" /> : null}
         </span>
         {t.label}
@@ -89,7 +89,7 @@ export function TabBarView({ areas, status, path, demo }: { areas?: string[]; st
     <>
       <nav
         aria-label="Tabs"
-        className={cn(pin, 'inset-x-0 bottom-0 z-40 grid h-[var(--tabbar-h)] grid-cols-5 items-start px-2 pt-1.5 bg-glass shadow-[inset_0_1px_0_var(--hairline)] backdrop-blur-xl')}
+        className={cn(pin, 'inset-x-0 bottom-0 z-40 grid h-[var(--tabbar-h)] grid-cols-5 items-start border-t border-divider bg-bg px-2 pt-1.5')}
       >
         {link(today)}
         <button
@@ -103,7 +103,7 @@ export function TabBarView({ areas, status, path, demo }: { areas?: string[]; st
           className={label(onLife || open)}
         >
           <span className={cn(ind, (open || onLife) && 'bg-surface-3')}>
-            <Picture src={life.picture} />
+            <Glyph item={life} />
           </span>
           {life.label}
         </button>
@@ -115,10 +115,10 @@ export function TabBarView({ areas, status, path, demo }: { areas?: string[]; st
           onPointerEnter={prefetchCapture}
           onFocus={prefetchCapture}
           onTouchStart={prefetchCapture}
-          className="group relative flex h-14 -translate-y-3.5 items-center justify-center focus-visible:outline-none touch-manipulation"
+          className="group relative flex h-14 items-center justify-center focus-visible:outline-none touch-manipulation"
         >
-          <span className="grid size-14 place-items-center rounded-full bg-ink text-bg shadow-[0_0_0_4px_var(--bg),var(--elev-2)] transition-[scale] duration-150 ease-out-quint group-active:scale-96 group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-pill">
-            <Plus className="size-7" strokeWidth={1.5} aria-hidden />
+          <span className="grid h-11 w-14 place-items-center rounded-xl bg-ink text-bg transition-[scale] duration-150 ease-out-quint group-active:scale-96 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-pill">
+            <Plus className="size-6" strokeWidth={1.5} aria-hidden />
           </span>
         </button>
         {link(plan)}
@@ -144,11 +144,11 @@ function LifeTray({ ref, path, areas, status, onNavigate, pin }: { ref: React.Re
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
         className={cn(
-          'grid h-12 grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-3 text-heading font-normal text-ink transition-colors duration-150 ease-out-quint focus-visible:outline-2 focus-visible:outline-pill touch-manipulation',
+          'grid h-12 grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-3 text-body text-ink transition-colors duration-150 ease-out-quint focus-visible:outline-2 focus-visible:outline-pill touch-manipulation',
           active ? 'bg-surface-2 font-medium' : 'active:bg-surface-2',
         )}
       >
-        <Picture src={i.picture} />
+        <Picture of="nav" to={i.href} size={32} />
         <span className="truncate">{i.label === 'Overview' ? 'Life overview' : i.label}</span>
         {st.text || st.done ? (
           <span className={cn('flex items-center gap-1.5 text-body tabular-nums', st.done ? 'text-good' : 'text-ink-3')}>

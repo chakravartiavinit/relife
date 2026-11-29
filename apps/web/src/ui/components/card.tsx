@@ -77,7 +77,7 @@ export function Badge({ children, color, className }: { children: React.ReactNod
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-ink/[0.05] dark:bg-white/[0.06]', className)} />
+  return <div className={cn('animate-pulse rounded-md bg-ink/[0.06]', className)} />
 }
 
 /**
