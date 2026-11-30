@@ -3,7 +3,7 @@ import { connectors } from '@/connectors'
 import { authenticate, denied } from '@/core/auth/request'
 import { env } from '@/core/env'
 import { requestOrigin } from '@/core/auth/trust'
-import { authorizeUrl, callbackPath } from '@/core/oauth'
+import { authorizeUrl, callbackPath, newCodeVerifier } from '@/core/oauth'
 import { runAs } from '@/core/context'
 
 // Step 1 of signing in: send the browser to the service with a one-time state, kept in a short cookie
@@ -21,11 +21,12 @@ export async function GET(req: Request, ctx: RouteContext<'/api/oauth/[id]/start
   if (!ready) return back('Add the client ID and secret, then press Connect.')
   const redirectUri = new URL(callbackPath(id), origin).toString()
   const state = randomBytes(16).toString('hex')
-  const cookie = Buffer.from(JSON.stringify({ id, state, redirectUri })).toString('base64url')
+  const verifier = c.oauth.pkce ? newCodeVerifier() : undefined
+  const cookie = Buffer.from(JSON.stringify({ id, state, redirectUri, verifier })).toString('base64url')
   return new Response(null, {
     status: 303,
     headers: {
-      Location: authorizeUrl(c.oauth, redirectUri, state),
+      Location: authorizeUrl(c.oauth, redirectUri, state, verifier),
       'Set-Cookie': `relife_oauth=${cookie}; Path=/api/oauth; Max-Age=600; HttpOnly; SameSite=Lax${origin.startsWith('https:') ? '; Secure' : ''}`,
     },
   })
