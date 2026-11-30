@@ -1,7 +1,7 @@
 # Importing a file
 
 You > Connections > **Import a file** brings in history that a connector can't fetch: a bank or card statement, a tracker
-CSV, an Apple Health export or a Google Takeout. Setup's Connect step and Today's "Bring your history" step open the same
+CSV, an Apple Health export or a Google Takeout. Setup's Connect step and the "Bring your history" item on Today's setup list open the same
 dialog. Everything is read on your own machine; nothing is uploaded anywhere.
 
 An import never overwrites what ReLife already has. Every row it adds is tagged with the import, so **Past imports >
@@ -40,8 +40,9 @@ Tips:
 
 ## Tracker CSV
 
-A CSV with one row per day (or per entry) and one column per thing you track: weight, mood, pages read. Pick **Tracker
-CSV**, say which column is the date and which columns become trackers (name and unit). Existing days that already have a
+A CSV with one row per day (or per entry) and either one column per thing you track (weight, mood, pages read) or a
+metric column and a value column. Pick **Tracker CSV**, say which column is the date and which metrics become trackers
+(name and unit). Existing days that already have a
 value from another source are left alone.
 
 ## Apple Health (iPhone)
@@ -75,7 +76,7 @@ later import repeated some of those rows, they go too (a row belongs to the firs
 or one that stopped while running, shows **Remove**, which also takes out any rows it had already written.
 Uploads that were never started are cleaned up after a day.
 
-Matched bank rows are listed on Spending ("N bank rows matched app orders"); open one to see it and choose "Not the same
+Matched bank rows are listed on Life › Wealth › Spending ("N bank rows matched app orders"); open one to see it and choose "Not the same
 payment". A spend typed in Capture only matches a bank row whose description holds its name.
 
 ## Backups, export and Delete everything
@@ -83,4 +84,4 @@ payment". A spend typed in Capture only matches a bank row whose description hol
 The uploaded file is temporary: it is deleted when the import finishes, fails or is cancelled, so backups don't hold it.
 The history under Past imports is kept in a backup and in an export (the `imports` table), and the link between a bank row
 and its app order is restored with it (`transactions.linked_to`), so Undo still works afterwards. **Delete everything**
-also removes any upload still on disk.
+(You › Settings › Data & privacy) also removes any upload still on disk.

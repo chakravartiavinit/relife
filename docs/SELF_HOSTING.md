@@ -59,7 +59,7 @@ docker compose logs web
 ────────────────────────────────────────────────────────────────
 ```
 
-Open ReLife, go to `/pair`, type the code. Every new browser or phone after that is added from Settings → Devices
+Open ReLife, go to `/pair`, type the code. Every new browser or phone after that is added from You › Settings › Devices
 (see [Phone access in the README](../README.md#phone-access)). To get a new code, or to get back in after you
 signed out everywhere:
 
@@ -70,7 +70,7 @@ docker compose exec web relife signin
 ## Sharing the server with other people
 
 One server can hold a household or a few friends (up to ten). Each person has their own data, keys and devices; the person
-who runs the server is the owner and can read everything on it. Invite someone from Settings → People on this server, or in a
+who runs the server is the owner and can read everything on it. Invite someone from You › Settings › People on this server, or in a
 terminal:
 
 ```bash
@@ -154,7 +154,7 @@ type in the browser), then `docker compose up -d`. This is plain HTTP, so keep i
 ## Settings (`.env`)
 
 Compose reads `.env` for itself, and passes it on to the containers, so connector keys such as `GITHUB_TOKEN` work too
-(you can also type them in You → Connections, which stores them encrypted).
+(you can also type them in You › Connections, which stores them encrypted).
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -246,7 +246,7 @@ every backup (AES-256-GCM; a lost passphrase is a lost backup). `RELIFE_BACKUP_K
 turns backups off).
 
 ```bash
-docker compose exec worker relife backup            # a backup now (or Settings → Data & privacy → Back up now)
+docker compose exec worker relife backup            # a backup now (or You › Settings › Data & privacy › Back up now)
 docker compose cp worker:/backups/. ./my-backups/   # copy them off this machine: a volume on the same disk is not a backup
 docker compose run --rm worker relife restore       # lists the backups
 ```
@@ -268,8 +268,8 @@ It asks you to type `RESTORE relife`, takes a `pre-restore` safety backup of wha
 transaction (a failure leaves the old data), and puts the backup's `secret.key` and `vapid.json` in `/data` (a different existing key is kept as
 `secret.key.replaced-<time>`). `--yes` skips the question; `--force` restores even though the saved keys in the backup
 would not open with the key in effect (they then read as not saved). To move to a new install, start it first
-(the migrations run by themselves), stop `web` and `worker`, then restore into it. `relife import <relife-export.zip>` loads an export (Settings → Data &
-privacy → Export) into an **empty** install instead; an export has no keys, so connect your sources again.
+(the migrations run by themselves), stop `web` and `worker`, then restore into it. `relife import <relife-export.zip>` loads an export (You › Settings › Data &
+privacy › Export) into an **empty** install instead; an export has no keys, so connect your sources again.
 
 The in-app **Export** is a ZIP of readable JSON and CSV for you to keep or move to other tools. It never contains saved
 keys. A backup is for restoring ReLife; an export is for leaving it or looking inside.

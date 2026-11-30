@@ -2,7 +2,7 @@
 
 Scoped features that are not built yet. Each entry says why it is worth building, what it covers, how it fits
 the current code, and what must be decided first. Pick one up by turning it into a plan in `plans/`, then mark it
-here.
+here. Paths that start with `src/` are inside `apps/web/`.
 
 | Feature | Status | Effort | Scoped |
 |---|---|---|---|
@@ -20,21 +20,23 @@ Talk to ReLife and hear it answer. Speech-to-text (STT) and text-to-speech (TTS)
 
 ### Why
 
-- The assistant already exists (`askData` in `src/ai/ask.ts`), but only as text: the ask box on Insights
-  (`src/ui/components/insight-ui.tsx`) and Telegram `/ask` or any plain message (`src/bot/telegram.ts`).
+- The assistant already exists (`askData` in `src/ai/ask.ts`), but only as text: the Ask thread on the Coach page
+  (`src/ui/components/coach/ask-thread.tsx`), "Ask your coach" in Capture (⌘K) and Telegram `/ask` or any plain
+  message (`src/bot/telegram.ts`).
 - Most logging happens away from the laptop (gym, walking, cooking). A voice note is faster than typing
   `water 250` on a phone.
 - Answers are already plain text under 120 words, which suits TTS with no extra formatting work.
 
 ### What exists to build on
 
-- Telegram plain text already routes to the deterministic quick-log parser first (`parseQuickLog`, then
-  `applyQuickLog` in `src/core/quicklog.ts`) and to `askData` only when the text is not a log. A voice
+- Telegram plain text already routes to the deterministic quick-log parser first (`parseQuickLog` in
+  `src/domain/quicklog.ts`, then `applyQuickLog` in `src/core/quicklog.ts`) and to `askData` only when the text is not a log. A voice
   transcript sent through the same path can log things on day one, with no new AI write tools.
-- `askData` is single-turn: no chat history. Ten tools: nine read tools plus `propose_schedule`, which only
-  creates a pending suggestion.
+- `askData` keeps one conversation for the app and Telegram in `coach_messages` and sends the last 6 messages to
+  the model, so follow-ups work. Ten tools: nine read tools plus `propose_schedule`, which only creates a pending
+  suggestion.
 - Rule from `AGENTS.md` and `docs/AI_COACH.md`: the AI only drafts and proposes. Voice must not change this.
-- AI keys are saved from the Connectors page through `EXTRA` in `src/core/integrations.ts`. The voice key
+- AI keys are saved from You › Connections through `EXTRA` in `src/core/integrations.ts`. The voice key
   belongs there too.
 
 ### Fish Audio (checked 2026-11-13)
@@ -76,16 +78,14 @@ about $0.001 to transcribe. At 30 exchanges a day: about $10 a month, or almost 
 
 **Phase 3 — Mic button on the dashboard (1 day).**
 
-- Add a mic button to the Insights ask box and the ⌘K menu. Record with `MediaRecorder`, send the clip to a
+- Add a mic button to the Coach Ask box and to Capture (⌘K). Record with `MediaRecorder`, send the clip to a
   server action that calls `transcribe`, and show the transcript before it is sent.
 - Play the answer with an `<audio>` element. Show a stop button while it plays.
 - States: idle, mic permission denied, recording (with a level meter and a time limit), transcribing, thinking,
-  speaking, error with retry, and no voice key (the button links to Connectors).
+  speaking, error with retry, and no voice key (the button links to Connections).
 
 **Phase 4 — Conversation and polish (1–2 days, only if phases 1–3 get used).**
 
-- Multi-turn chat: keep the last few turns for each Telegram chat or browser session, so follow-ups like "and
-  last week?" work.
 - Stream TTS while the LLM writes (WebSocket TTS) to cut the wait before the first sound.
 - A cloned "System" voice that fits the game look.
 - A local engine behind the same interface (for example Whisper for STT), to keep everything on the machine.
