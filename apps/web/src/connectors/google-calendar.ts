@@ -49,6 +49,7 @@ export const googleCalendar: Connector = {
   env: ['GOOGLE_CALENDAR_CLIENT_ID', 'GOOGLE_CALENDAR_CLIENT_SECRET'],
   oauth: {
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    pkce: true,
     tokenUrl: 'https://oauth2.googleapis.com/token',
     scopes: ['https://www.googleapis.com/auth/calendar.events.readonly'],
     clientIdEnv: 'GOOGLE_CALENDAR_CLIENT_ID',

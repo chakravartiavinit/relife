@@ -24,7 +24,7 @@ export async function GET(req: Request, ctx: RouteContext<'/api/oauth/[id]/callb
   })
   if (!c) return done('Unknown connector.')
   const raw = req.headers.get('cookie')?.match(/(?:^|;\s*)relife_oauth=([^;]+)/)?.[1]
-  let saved: { id?: string; state?: string; redirectUri?: string } = {}
+  let saved: { id?: string; state?: string; redirectUri?: string; verifier?: string } = {}
   try { saved = raw ? JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) : {} } catch { /* treated as missing */ }
   // State first: only a sign-in this browser started may put the service's words on the Connections page.
   if (!saved.state || saved.id !== id || saved.state !== url.searchParams.get('state') || !saved.redirectUri) {
@@ -36,7 +36,7 @@ export async function GET(req: Request, ctx: RouteContext<'/api/oauth/[id]/callb
   if (!code) return done('The sign-in expired or came from somewhere else. Try again.')
   const user = a.user
   try {
-    await runAs(user, () => exchangeCode(user, c, code, saved.redirectUri!))
+    await runAs(user, () => exchangeCode(user, c, code, saved.redirectUri!, saved.verifier))
   } catch (e) {
     return done((e as Error).message)
   }

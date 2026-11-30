@@ -1,14 +1,15 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { setKeys } from '@/core/env'
-import { authorizeUrl, checkClient, isBadClient, readTokens } from '@/core/oauth'
+import { createHash } from 'node:crypto'
+import { authorizeUrl, checkClient, isBadClient, newCodeVerifier, readTokens } from '@/core/oauth'
 import { apiError } from './oauth'
 import { hevy, hevyDays } from './hevy'
 import type { ConnectorCtx } from '@/core/types'
 import { ouraDays } from './oura'
 import { whoopDays } from './whoop'
 import { withingsDays } from './withings'
-import { calendarDays } from './google-calendar'
+import { calendarDays, googleCalendar } from './google-calendar'
 import { strava } from './strava'
 import { withings } from './withings'
 
@@ -37,6 +38,21 @@ test('authorizeUrl joins scopes with the service separator and adds extra parame
     assert.equal(s.searchParams.get('response_type'), 'code')
     const w = new URL(authorizeUrl(withings.oauth!, 'http://x/cb', 's'))
     assert.equal(w.searchParams.get('scope'), 'user.metrics,user.activity')
+  } finally {
+    setKeys(new Map())
+  }
+})
+
+test('INPUT-7: a PKCE service gets an S256 challenge of the verifier; a service without PKCE gets none', () => {
+  setKeys(new Map([['GOOGLE_CALENDAR_CLIENT_ID', 'g1'], ['STRAVA_CLIENT_ID', 's1']]))
+  try {
+    const v = newCodeVerifier()
+    assert.match(v, /^[A-Za-z0-9_-]{43}$/)
+    assert.notEqual(v, newCodeVerifier())
+    const g = new URL(authorizeUrl(googleCalendar.oauth!, 'http://x/cb', 's', v))
+    assert.equal(g.searchParams.get('code_challenge_method'), 'S256')
+    assert.equal(g.searchParams.get('code_challenge'), createHash('sha256').update(v).digest('base64url'))
+    assert.equal(new URL(authorizeUrl(strava.oauth!, 'http://x/cb', 's', v)).searchParams.has('code_challenge'), false)
   } finally {
     setKeys(new Map())
   }

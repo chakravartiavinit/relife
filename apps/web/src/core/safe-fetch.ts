@@ -1,6 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import type { IncomingHttpHeaders } from 'node:http'
-import { request } from 'node:https'
+import { request, type RequestOptions } from 'node:https'
 import { BlockList, isIP } from 'node:net'
 
 // Fetching an address that a web page or a user supplied. Without these checks a server-side request can be steered at
@@ -21,6 +21,8 @@ const LOCAL = list([
 const NOT_PUBLIC = list([
   ['0.0.0.0', 8, 4], ['192.0.0.0', 24, 4], ['192.0.2.0', 24, 4], ['198.18.0.0', 15, 4], ['198.51.100.0', 24, 4], ['203.0.113.0', 24, 4], ['224.0.0.0', 3, 4],
   ['::', 128, 6], ['ff00::', 8, 6], ['2001:db8::', 32, 6], ['64:ff9b::', 96, 6], ['100::', 64, 6],
+  // Legacy forms that embed an IPv4 address or a site-local range: IPv4-compatible (::a.b.c.d), 6to4 and site-local.
+  ['::', 96, 6], ['2002::', 16, 6], ['fec0::', 10, 6],
 ])
 
 const bare = (ip: string) => ip.replace(/^\[|\]$/g, '')
@@ -80,19 +82,28 @@ export async function fetchPublic(url: string, o: { maxBytes: number; timeoutMs?
   return null // too many redirects
 }
 
+/** The `lookup` for a socket that may only reach public addresses: every address the name resolves to must pass isPublicAddress. */
+export class NotPublicAddressError extends Error {
+  constructor() { super('not a public address'); this.name = 'NotPublicAddressError' }
+}
+
+/** `publicLookup` with the resolver given (a test passes one that answers a local address). */
+export const makePublicLookup = (resolve: (host: string) => Promise<{ address: string; family: number }[]> = (h) => dnsLookup(h, { all: true })): NonNullable<RequestOptions['lookup']> => (host, opts, cb) => {
+  resolve(host).then((all) => {
+    const ok = all.filter((a) => isPublicAddress(a.address))
+    if (!ok.length || ok.length < all.length) return cb(new NotPublicAddressError(), '', 0)
+    const wantAll = (opts as { all?: boolean }).all
+    return wantAll ? (cb as unknown as (e: null, a: typeof ok) => void)(null, ok) : cb(null, ok[0].address, ok[0].family)
+  }, (e) => cb(e, '', 0))
+}
+export const publicLookup = makePublicLookup()
+
 function get(u: URL, headers: Record<string, string>, maxBytes: number, timeoutMs: number) {
   return new Promise<Fetched | null>((resolve) => {
     if (timeoutMs <= 0) return resolve(null)
     const req = request(u, {
       headers, timeout: timeoutMs,
-      lookup: (host, opts, cb) => {
-        dnsLookup(host, { all: true }).then((all) => {
-          const ok = all.filter((a) => isPublicAddress(a.address))
-          if (!ok.length || ok.length < all.length) return cb(new Error('not a public address'), '', 0)
-          const wantAll = (opts as { all?: boolean }).all
-          return wantAll ? (cb as unknown as (e: null, a: typeof ok) => void)(null, ok) : cb(null, ok[0].address, ok[0].family)
-        }, (e) => cb(e, '', 0))
-      },
+      lookup: publicLookup,
     }, (res) => {
       const status = res.statusCode ?? 0
       const length = Number(res.headers['content-length'])

@@ -199,6 +199,13 @@ test('one message fans out to Telegram and push, with the rules applied once', {
       real.pushTransport.send = async () => { throw Object.assign(new Error('gone'), { statusCode: 410 }) }
       await real.sendPush(user.id, payload, opts)
       assert.equal((await row()).length, 0, 'the push service says it is gone')
+      // A row that points at a local host is refused at every send: it is dropped, so it stops counting as a device.
+      await setPush(true)
+      assert.equal(await real.pushDeviceCount(user.id), 1)
+      real.pushTransport.send = async () => { throw new real.PushEndpointRefused() }
+      assert.equal(await real.sendPush(user.id, payload, opts), false)
+      assert.equal((await row()).length, 0, 'a refused endpoint is removed')
+      assert.equal(await real.pushDeviceCount(user.id), 0)
     } finally { real.pushTransport.send = was; console.error = err }
   })
 

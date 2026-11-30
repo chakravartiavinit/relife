@@ -13,6 +13,7 @@ import { missingEnv } from './sync'
 import { adoptJobIds, startScheduler } from '@/core/jobs'
 import { JOBS, jobsForUsers } from '@/jobs'
 import { env } from '@/core/env'
+import { tightenDataPermissions } from '@/core/paths'
 import { isDemo } from '@/core/demo'
 import { localAiStatus } from '@/ai/local'
 
@@ -27,6 +28,7 @@ process.on('unhandledRejection', (reason) => console.error('[worker] unhandled r
 async function main() {
   // The read-only demo has no worker: nothing syncs, nothing is sent.
   if (isDemo()) { console.log('[worker] demo mode: not starting'); process.exit(0) }
+  tightenDataPermissions() // data/ and the key files owner-only, whatever an older version or a restore left
   // Re-read every minute: Settings saves (time zone, notifications, the System's focus) happen in the web app,
   // whose cache clear never reaches this process.
   let owner = await ensureOwner()

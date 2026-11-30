@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto'
 import type { Connector, OAuthSpec } from './types'
 import type { User } from './user'
 import { env } from './env'
@@ -9,10 +10,15 @@ import { oauthTokens, saveOAuthTokens, type OAuthTokens } from './secrets'
 
 export const callbackPath = (id: string) => `/api/oauth/${id}/callback`
 
-export function authorizeUrl(spec: OAuthSpec, redirectUri: string, state: string) {
+/** A PKCE verifier: 32 random bytes, base64url (RFC 7636). It stays in the `relife_oauth` cookie until the callback. */
+export const newCodeVerifier = () => randomBytes(32).toString('base64url')
+
+/** `verifier` is given for services with `pkce`: the authorize URL then carries its S256 challenge. */
+export function authorizeUrl(spec: OAuthSpec, redirectUri: string, state: string, verifier?: string) {
   const q = new URLSearchParams({
     response_type: 'code', client_id: env(spec.clientIdEnv)!.trim(), redirect_uri: redirectUri,
     scope: spec.scopes.join(spec.scopeSeparator ?? ' '), state, ...spec.authParams,
+    ...(spec.pkce && verifier ? { code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' } : {}),
   })
   return `${spec.authorizeUrl}?${q}`
 }
@@ -73,8 +79,8 @@ export async function checkClient(name: string, spec: OAuthSpec, get: (env: stri
 }
 
 /** The callback: trade the one-time code for tokens and keep them. */
-export async function exchangeCode(user: User, c: Connector, code: string, redirectUri: string) {
-  const tokens = await tokenRequest(c.oauth!, { grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+export async function exchangeCode(user: User, c: Connector, code: string, redirectUri: string, verifier?: string) {
+  const tokens = await tokenRequest(c.oauth!, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, ...(c.oauth!.pkce && verifier ? { code_verifier: verifier } : {}) })
   await saveOAuthTokens(user.id, c.id, tokens)
 }
 

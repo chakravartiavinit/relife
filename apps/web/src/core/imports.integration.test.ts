@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, stat } from 'node:fs/promises'
 import { and, eq, sql } from 'drizzle-orm'
 
 /**
@@ -361,4 +361,31 @@ test('built-in rules: a card bill from the bank is a transfer, a shop that says 
   assert.equal((await categorize(id, 'CC BILL PAYMENT HDFC')).category, 'Transfers')
   assert.equal((await categorize(id, 'CARD PAYMENT TO TESCO')).category, 'Uncategorized')
   assert.equal((await categorize(id, 'ACH/NACH AUTOPAY NETFLIX')).category, 'Subscriptions')
+})
+
+test('uploads: the folders are owner-only (0700) and the file 0600; a fourth open upload is refused', { skip: !enabled }, async () => {
+  const { db, schema, user, imports } = await setup()
+  const ids: string[] = []
+  try {
+    for (let i = 0; i < imports.MAX_OPEN_UPLOADS; i++) ids.push((await imports.createImport(user, { kind: 'statement', fileName: `open-${i}-test.csv`, size: 10 })).id)
+    assert.equal((await imports.appendChunk(user, ids[0], 0, Buffer.from('Date\n'))).ok, true)
+    const mode = async (p: string) => (await stat(p)).mode & 0o777
+    assert.equal(await mode(imports.importDir(ids[0])), 0o700)
+    assert.equal(await mode(imports.importDir(ids[0]) + '/..'), 0o700)
+    assert.equal(await mode(imports.uploadPath(ids[0])), 0o600)
+    await assert.rejects(imports.createImport(user, { kind: 'statement', fileName: 'one-too-many-test.csv', size: 10 }), /uploads waiting/)
+    // Two of them were abandoned (no chunk for 15+ minutes): starting a new upload cancels them and removes their files, the live one stays.
+    const old = new Date(Date.now() - 16 * 60_000)
+    await db.update(schema.imports).set({ updatedAt: old }).where(sql`${schema.imports.id} in (${inList([ids[1], ids[2]])})`)
+    const fresh = await imports.createImport(user, { kind: 'statement', fileName: 'after-abandoned-test.csv', size: 10 })
+    ids.push(fresh.id)
+    const status = async (id: string) => (await db.select().from(schema.imports).where(eq(schema.imports.id, id)))[0].status
+    assert.deepEqual(await Promise.all([ids[0], ids[1], ids[2], fresh.id].map(status)), ['uploading', 'cancelled', 'cancelled', 'uploading'])
+    await assert.rejects(stat(imports.importDir(ids[1])), { code: 'ENOENT' })
+    await assert.rejects(stat(imports.importDir(ids[2])), { code: 'ENOENT' })
+    assert.ok((await stat(imports.importDir(ids[0]))).isDirectory())
+  } finally {
+    await db.delete(schema.imports).where(sql`${schema.imports.id} in (${inList(ids)})`)
+    for (const id of ids) await rm(imports.importDir(id), { recursive: true, force: true })
+  }
 })

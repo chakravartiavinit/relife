@@ -130,6 +130,8 @@ export type OAuthSpec = {
   tokenParams?: Record<string, string>
   /** Where to create the app, shown in the Connect dialog. */
   setupUrl: string
+  /** The service supports PKCE (S256): the authorize URL carries a challenge and the code exchange the verifier (Google). */
+  pkce?: boolean
   /** The service only accepts https redirect addresses (WHOOP): open ReLife over https to sign in. */
   httpsOnly?: boolean
 }

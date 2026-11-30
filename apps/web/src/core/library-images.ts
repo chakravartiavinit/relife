@@ -1,6 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { dataDir } from './paths'
+import { dataDir, privateDataDir } from './paths'
 import { fetchPublic } from './safe-fetch'
 
 // Cover pictures for library items (courses, shows), copied once from the page's og:image into data/library
@@ -15,9 +15,9 @@ export async function saveCover(itemId: string, url: string) {
     const res = await fetchPublic(url, { maxBytes: 3_000_000, headers: { 'User-Agent': 'Mozilla/5.0 ReLife' } })
     const ext = TYPES[String(res?.headers['content-type'] ?? '').split(';')[0].trim()]
     if (!res || res.status < 200 || res.status > 299 || !ext) return null
-    await mkdir(DIR, { recursive: true })
+    privateDataDir('library')
     const name = `${itemId}.${ext}`
-    await writeFile(join(/* turbopackIgnore: true */ DIR, name), res.body)
+    await writeFile(join(/* turbopackIgnore: true */ DIR, name), res.body, { mode: 0o600 })
     return name
   } catch {
     return null

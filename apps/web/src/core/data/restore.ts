@@ -2,7 +2,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, lstat } from 
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isMock, sql } from '@/db'
-import { backupDir, dataDir } from '../paths'
+import { backupDir, dataDir, privateDataDir, tightenDataPermissions } from '../paths'
 import { decryptRow } from '../secrets'
 import { BACKUP_FORMAT, BACKUP_VERSION, backupNow, type BackupManifest } from './backup'
 import { decryptFile, isEncrypted } from './crypto'
@@ -133,7 +133,7 @@ export async function restoreBackup(file: string, o: RestoreOptions = {}): Promi
         await rename(mine, replacedKey)
         log(`Your previous key file was kept as ${replacedKey}`)
       }
-      await mkdir(dataDir(), { recursive: true })
+      privateDataDir()
       await cp(backupKey, mine, { force: true })
       await chmod(mine, 0o600)
     }
@@ -147,11 +147,13 @@ export async function restoreBackup(file: string, o: RestoreOptions = {}): Promi
         await rename(mine, kept)
         log(`Your previous push keys were kept as ${kept}`)
       }
-      await mkdir(dataDir(), { recursive: true })
+      privateDataDir()
       await cp(backupVapid, mine, { force: true })
       await chmod(mine, 0o600)
     }
     if (existsSync(join(dir, 'data', 'library'))) await cp(join(dir, 'data', 'library'), dataDir('library'), { recursive: true, force: true })
+
+    tightenDataPermissions()
 
     // 7. Do the saved keys open?
     const saved = await sql`select user_id, connector_id, secrets_encrypted from connections where secrets_encrypted is not null`
