@@ -117,16 +117,49 @@ export function decryptRow(row: { userId: string; connectorId: string; secretsEn
   }
 }
 
-function stored(row: { userId: string; connectorId: string; secretsEncrypted: Buffer | null }) {
-  if (!row.secretsEncrypted) return {}
-  try { return decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted }).values } catch { return {} } // wrong key: treat as not saved
+const unreadable = new Set<string>()
+
+/**
+ * What a connection row holds, or nothing when it can't be opened (the key changed, the data is damaged, or it was
+ * saved bound to its row by a newer ReLife than this build). Never throws, so the app keeps running; it says so in the
+ * log, once per row, because "not saved" otherwise hides why every connector looks disconnected.
+ */
+export function openRow(row: { id?: string; userId: string; connectorId: string; secretsEncrypted: Buffer | null }): { values: Record<string, string>; legacy: boolean } {
+  if (!row.secretsEncrypted) return { values: {}, legacy: false }
+  try { return decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted }) } catch {
+    const id = row.id ?? `${row.userId}:${row.connectorId}`
+    if (!unreadable.has(id)) {
+      unreadable.add(id)
+      console.warn(`[secrets] the saved keys for ${row.connectorId} can't be opened, so it reads as not saved. Is RELIFE_SECRET_KEY (or data/secret.key) the one they were saved with? Keys saved by a newer ReLife also can't be opened by an older one: enter them again, or restore the backup taken before the upgrade.`)
+    }
+    return { values: {}, legacy: false }
+  }
 }
+
+const stored = (row: Parameters<typeof openRow>[0]) => openRow(row).values
 
 /** Save an unbound row again with its AAD, unless it changed meanwhile. A failure only leaves it as it was. */
 async function bindRow(row: typeof schema.connections.$inferSelect, values: Record<string, string>) {
   if (!row.secretsEncrypted) return
   await db.update(schema.connections).set({ secretsEncrypted: encrypt(values, rowAad(row)), updatedAt: sql`${schema.connections.updatedAt}` })
     .where(and(eq(schema.connections.id, row.id), eq(schema.connections.secretsEncrypted, row.secretsEncrypted))).catch(() => {})
+}
+
+/**
+ * Binds every saved row that is not bound to its person and connector yet, once at worker start, so rows do not wait for
+ * their owner to open them (and the no-AAD fall-back in `decryptRow` can go in a later release). Idempotent: bound rows are
+ * left alone, unreadable ones stay as they are, and a row that changed meanwhile is skipped. Returns how many it bound.
+ */
+export async function bindSavedRows(): Promise<number> {
+  if (await keyProblem()) return 0
+  let bound = 0
+  for (const row of await db.select().from(schema.connections).where(isNotNull(schema.connections.secretsEncrypted))) {
+    const opened = openRow(row)
+    if (!opened.legacy) continue
+    await bindRow(row, opened.values)
+    bound++
+  }
+  return bound
 }
 
 /**
@@ -149,14 +182,9 @@ export async function applySecrets(userId: string) {
   for (const row of rows) {
     const spec = integration(row.connectorId)
     if (!spec) continue
-    let saved: Record<string, string> = {}
-    if (row.secretsEncrypted) {
-      try {
-        const opened = decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted })
-        saved = opened.values
-        if (opened.legacy) await bindRow(row, saved)
-      } catch { /* wrong key: treat as not saved */ }
-    }
+    const opened = openRow(row)
+    const saved = opened.values
+    if (opened.legacy) await bindRow(row, saved)
     for (const k of new Set([...spec.required, ...spec.fields.map((f) => f.env)])) {
       if (isInstanceKey(k)) continue
       const v = saved[k] || (mine ? FROM_ENV[k] : undefined)

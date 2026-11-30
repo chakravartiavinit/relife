@@ -83,3 +83,48 @@ test('saved keys are bound to their row; an unbound row is saved again bound on 
   assert.equal(runAs({ ...C, id: C.id } as never, () => env('BINANCE_API_KEY')), undefined)
   assert.equal(rowAad({ userId: B.id, connectorId: 'binance' }), `${B.id}:binance`)
 })
+
+test('the worker binds every unbound row once, and leaves bound, unreadable and empty rows alone', { skip: !enabled }, async (t) => {
+  assert.equal(process.env.RELIFE_MOCK, '1', 'integration tests require RELIFE_MOCK=1')
+  process.env.RELIFE_DATA_DIR = mkdtempSync(join(tmpdir(), 'relife-bindall-'))
+  process.env.RELIFE_SECRET_KEY = randomBytes(32).toString('base64')
+  delete process.env.RELIFE_DEMO
+  const { sql } = await import('@/db')
+  const { clearUserCache } = await import('./user')
+  const { clearUsersCache } = await import('./multi-user')
+  const { bindSavedRows, decrypt, decryptRow, encrypt, rowAad } = await import('./secrets')
+
+  const [B] = await sql`insert into users (name, role, timezone, base_currency, profile) values ('Jo', 'member', 'Asia/Kolkata', 'INR', '{}'::jsonb) returning *`
+  t.after(async () => { await sql`delete from users where id = ${B.id}`; clearUserCache(); clearUsersCache() })
+  const old = encrypt({ GITHUB_TOKEN: 'old' })
+  const bound = encrypt({ BINANCE_API_KEY: 'bound' }, rowAad({ userId: B.id, connectorId: 'binance' }))
+  const foreign = encrypt({ OURA_TOKEN: 'x' }, 'someone-else:oura') // opens neither bound nor unbound here
+  await sql`insert into connections (user_id, connector_id, secrets_encrypted) values (${B.id}, 'github', ${old}), (${B.id}, 'binance', ${bound}), (${B.id}, 'oura', ${foreign}), (${B.id}, 'steam', null)`
+
+  assert.ok(await bindSavedRows() >= 1)
+  const rows = new Map((await sql`select connector_id, secrets_encrypted from connections where user_id = ${B.id}`).map((r) => [r.connector_id as string, r.secrets_encrypted as Buffer | null]))
+  assert.deepEqual(decryptRow({ userId: B.id, connectorId: 'github', secretsEncrypted: rows.get('github')! }), { values: { GITHUB_TOKEN: 'old' }, legacy: false })
+  assert.throws(() => decrypt(rows.get('github')!)) // no longer opens without the row
+  assert.ok(rows.get('binance')!.equals(bound)) // already bound: not written again
+  assert.ok(rows.get('oura')!.equals(foreign)) // unreadable: left as it was
+  assert.equal(rows.get('steam'), null)
+  assert.equal(await bindSavedRows(), 0) // nothing left to bind
+  const [again] = await sql`select secrets_encrypted from connections where user_id = ${B.id} and connector_id = 'github'`
+  assert.ok((again.secrets_encrypted as Buffer).equals(rows.get('github')!)) // a second pass changes nothing
+})
+
+test('a row that cannot be opened is reported once in the log, not silently (review)', { skip: !enabled }, async () => {
+  process.env.RELIFE_DATA_DIR = mkdtempSync(join(tmpdir(), 'relife-warn-'))
+  process.env.RELIFE_SECRET_KEY = randomBytes(32).toString('base64')
+  const { openRow, encrypt } = await import('./secrets')
+  const row = { id: 'warn-row-1', userId: 'u', connectorId: 'binance', secretsEncrypted: encrypt({ A: '1' }, 'another-row') }
+  const lines: string[] = []
+  const warn = console.warn
+  console.warn = (...a: unknown[]) => { lines.push(a.join(' ')) }
+  try {
+    assert.deepEqual(openRow(row), { values: {}, legacy: false })
+    assert.deepEqual(openRow(row), { values: {}, legacy: false })
+  } finally { console.warn = warn }
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /saved keys for binance can't be opened/)
+})

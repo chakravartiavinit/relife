@@ -49,7 +49,7 @@ counts and time (never the prompt).
 | The System's daily quests (`system.*`) | The quest candidates ReLife computed, your recent quests, patterns across areas and this week's screen-time totals. |
 
 **Masking.** Unless `LLM_MASK=false`, long digit runs, card numbers written in groups (`4111 1111 1111 1111`,
-`4111-1111-1111-1111`), phone numbers (`+91 98765 43210`), account numbers with a letter prefix (`AC123456789012`) and
+`4111-1111-1111-1111`; only when they pass a card check, so lists of counts and ranges are left alone), phone numbers (`+91 98765 43210`, or `98765 43210` after a word like phone or call), account numbers with a letter prefix (`AC123456789012`) and
 UPI handles are hidden before a prompt leaves. It is applied once, to the system text, prompt and messages of every
 model call (`generate()` in `apps/web/src/ai/run.ts`, patterns in `apps/web/src/ai/mask.ts`), so it covers the text you
 typed in your profile and setup too. Masking does not hide merchant names, amounts, routine names or the rest of your
@@ -61,7 +61,7 @@ the Telegram bot answers one question per chat at a time. The owner pays for the
 (or a flood of messages) from running up the bill.
 
 **What the model can put in a message.** Text the model writes into a Telegram or push message has any web link
-replaced by "[link removed]", and an order it reads from a page is kept only when the page shows its total (and id).
+is made inert (`amazon[.]in`, `https[:]//…`), so it reads the same but nothing opens, and an order it reads from a page is kept only when the page shows a matching total (and id).
 Text from imported pages can try to steer a model; these checks make that harmless to your messages and spending.
 
 ## Messages

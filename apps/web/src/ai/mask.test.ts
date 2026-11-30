@@ -32,7 +32,7 @@ test('grouped card numbers, spaced phone numbers and letter-prefixed account num
   assert.equal(mask('Card 4111 1111 1111 1111 used at SHOP'), 'Card XXXX1111 used at SHOP')
   assert.equal(mask('Card 4111-1111-1111-1111'), 'Card XXXX1111')
   assert.equal(mask('Amex 3782 822463 10005'), 'Amex XXXX0005')
-  assert.equal(mask('Call +91 98765 43210 or 98765 43210'), 'Call XXXX3210 or XXXX3210')
+  assert.equal(mask('Call +91 98765 43210 or mobile: 98765 43210'), 'Call XXXX3210 or mobile: XXXX3210')
   assert.equal(mask('Call +1-415-555-0132'), 'Call XXXX0132')
   assert.equal(mask('AC123456789012 debited'), 'ACXXXX9012 debited')
   assert.equal(mask('a/c SBI123456789 debited'), 'a/c SBIXXXX6789 debited')
@@ -61,4 +61,23 @@ test('maskCall masks the system text, a string prompt, and the content of messag
   process.env.LLM_MASK = 'false'
   assert.equal(maskCall({ prompt: 'AC123456789012' }).prompt, 'AC123456789012')
   delete process.env.LLM_MASK
+})
+
+test('number lists, step counts, weights and ranges survive masking; real cards and phones do not (review)', () => {
+  const plain = [
+    'Steps 12000 12500 13000 12800', 'weights 1000 1200 1400 1500', 'range 10000-15000', 'run 5000 5500 6000 6500 7000',
+    'sleep 7 8 6 7', 'steps +12000 12500 13000', 'prices 4500 4600 4700 4800', 'saved 20000 25000 30000',
+    '4111 1111 1111 1112', // not a card: fails the Luhn check
+    '1234 5678 9012 3456', // starts like no card
+  ]
+  for (const t of plain) {
+    assert.equal(mask(t), t, t)
+    assert.equal(maskCall({ system: t, prompt: t, messages: [{ role: 'user' as const, content: t }] }).prompt, t, t)
+    assert.equal(mask(JSON.stringify({ steps: t }), true), JSON.stringify({ steps: t }), t)
+  }
+  assert.equal(mask('98765 43210'), '98765 43210') // two groups of 5 alone are not a phone
+  assert.equal(maskCall({ prompt: 'Card 5555 5555 5555 4444 and 4111-1111-1111-1111, call 98765 43210, +91 98765 43210' }).prompt,
+    'Card XXXX4444 and XXXX1111, call XXXX3210, XXXX3210')
+  assert.equal(mask('Phone: 98765-43210'), 'Phone: XXXX3210')
+  assert.equal(mask('Diners 3056 930902 5904'), 'Diners XXXX5904')
 })

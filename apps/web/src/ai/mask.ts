@@ -6,18 +6,41 @@
 // "No.0123…" and "A/c:1234…," are still masked: only the fraction of a decimal (1234.5678…) is skipped.
 const LONG_DIGITS = /(?<![A-Za-z\d]|\d\.)(\d{5,})(\d{4})(?!\d|\.\d)/g
 
-// Numbers written in groups. A card is groups of 4 to 6 digits (4-4-4-4, 4-6-5) joined by spaces or dashes; a phone number
-// starts with + and a country code, or is two groups of 5 (98765 43210). Order ids of 17 digits or more (Amazon's
-// 171-1234567-1234567) are not cards: the model must copy those back exactly.
-const CARD = /(?<![\w.+-])\d{4}(?:[ -]\d{4,6}){2,4}(?![\w]|\.\d)/g
-const PHONE = /(?<![\w.])(?:\+\d{1,3}(?:[ -]?\d{2,5}){2,4}|\d{5}[ -]\d{5})(?![\w]|\.\d)/g
+// Numbers written in groups. Plain counts, steps, weights and ranges are written the same way ("12000 12500 13000",
+// "10000-15000"), so each form needs more than its shape:
+// - a card is groups joined by one kind of separator in a real card layout (4-4-4-4, 4-6-5, 4-6-4, 4-4-4-4-3), starts
+//   like a card (Visa 4, Mastercard 51-55 and 2221-2720, Amex 34 and 37, Discover and RuPay 6 and 8, Diners and JCB 30-39)
+//   and passes the Luhn check. Order ids of 17 digits or more (Amazon's 171-1234567-1234567) are not cards: the model must
+//   copy those back exactly;
+// - a phone number starts with +<country code> and a separator, or is two groups of 5 (98765 43210) right after a phone
+//   word (phone, mobile, call, tel, whatsapp...).
+const CARD = /(?<![\w.+-])\d{4}(?:([ -])\d{4,6})(?:\1\d{3,6}){1,3}(?![\w]|\.\d)/g
+const CARD_SHAPES = new Set(['4-4-4-4', '4-6-5', '4-6-4', '4-4-4-4-3'])
+const CARD_START = /^(?:4|5[1-5]|2(?:2[2-9]|[3-6]|7[01]|720)|3[0-9]|6|8)/
+const PHONE_PLUS = /(?<![\w.])\+\d{1,3}[ -]\d{2,5}(?:[ -]?\d{2,5}){1,3}(?![\w]|\.\d)/g
+const PHONE_WORD = /\b(phone|mobile|mob|cell|call|tel|whatsapp|contact)\b([^\d\n]{0,12})(\d{5}[ -]\d{5})(?![\w]|\.\d)/gi
 // An account number glued to a 1-3 letter prefix (AC123456789012), 9 to 16 digits. Longer is an order id (OD + 18 digits).
 const PREFIXED = /(?<![\w-])([A-Za-z]{1,3})(\d{5,12})(\d{4})(?!\d|\.\d)/g
 
 const digits = (s: string) => s.replace(/\D/g, '')
-const hide = (whole: string, from: number, to: number) => {
-  const d = digits(whole)
-  return d.length >= from && d.length <= to ? `XXXX${d.slice(-4)}` : whole
+const luhn = (d: string) => {
+  let sum = 0
+  for (let i = 0; i < d.length; i++) {
+    let n = Number(d[d.length - 1 - i])
+    if (i % 2) { n *= 2; if (n > 9) n -= 9 }
+    sum += n
+  }
+  return sum % 10 === 0
+}
+const last4 = (d: string) => `XXXX${d.slice(-4)}`
+const maskCard = (w: string) => {
+  const d = digits(w)
+  const shape = w.split(/[ -]/).map((g) => g.length).join('-')
+  return CARD_SHAPES.has(shape) && CARD_START.test(d) && luhn(d) ? last4(d) : w
+}
+const maskPhone = (w: string) => {
+  const d = digits(w)
+  return d.length >= 10 && d.length <= 15 ? last4(d) : w
 }
 
 /** `json`: the text is serialised JSON, where a bare number ("netWorth":100000000) is a value, not an identifier. */
@@ -29,8 +52,9 @@ export function mask(text: string, json = false): string {
       if (json && (all[at - 1] === ':' ? all[at - 2] === '"' : /[[,]/.test(all[at - 1] ?? '')) && /[,}\]]/.test(all[at + whole.length] ?? '')) return whole
       return `${'X'.repeat(Math.min(a.length, 4))}${b}`
     })
-    .replace(CARD, (w) => hide(w, 13, 19))
-    .replace(PHONE, (w) => hide(w, 10, 15))
+    .replace(CARD, maskCard)
+    .replace(PHONE_PLUS, maskPhone)
+    .replace(PHONE_WORD, (_w, word: string, gap: string, num: string) => `${word}${gap}${last4(num)}`)
     .replace(PREFIXED, (_w, prefix: string, a: string, b: string) => `${prefix}XXXX${b}`)
     .replace(/\b([a-z0-9._-]{2})[a-z0-9._-]*@([a-z]{2,})\b/gi, '$1…@$2')
 }
