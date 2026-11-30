@@ -28,6 +28,19 @@ How a source connects, from what its Connect dialog asks for:
 
 Bank SMS and bank emails are not read. Spending comes from connected order apps (and bank CSV files you import).
 
+## Laptop activity (the Chrome extension and the Mac app)
+
+The extension sends each stretch of focused time to your own server: the site's name, the page's **path and title**
+(not the query or fragment), the start and end, and, for a video or course page, its series, episode and progress.
+It sends the path and title even when you have not turned on **page details** (the optional all-sites permission):
+Chrome gives the extension the active tab's title and address through its `tabs` permission, and the title is what sorts
+a YouTube video into lessons or entertainment and what the Activity page lists. A tab title can name a mail thread or a
+bank page, so this is stored in your database for 90 days. To keep a site out, exclude it from the popup (nothing is
+recorded or sent for it) or pause tracking; incognito windows are never tracked. Page details add what the page itself
+says (channel, episode, lesson, progress, cover picture); a page can claim anything there, so the server bounds what it
+accepts: counts are capped, overlapping stretches count once, only a few series are added to the Library on their own per
+day, and a cover a page picked on its own is fetched only from that page's own site. The Mac app sends app names only.
+
 ## What goes to an AI model
 
 Only when you set a model (`LLM_DEFAULT`, or `LLM_CHAT`, `LLM_PLAN`, `LLM_PARSE`). A `local` provider (Ollama, LM Studio,

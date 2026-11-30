@@ -85,3 +85,44 @@ export function pageTitle(title: string | null | undefined, place: string) {
   if (t.length > 140) t = `${t.slice(0, 139)}…`
   return t
 }
+
+/**
+ * Seconds of one day per kind, counting each moment once per source: stretches of the same source that overlap (or
+ * repeat) are merged, and a source can't cover more than a day. A post of 500 overlapping 6-hour stretches is
+ * therefore worth at most the time it spans, not 3,000 hours.
+ */
+export function coveredSeconds(rows: { kind: ActivityKind; source: string; startedAt: Date; seconds: number }[]) {
+  const spans = new Map<string, { kind: ActivityKind; list: [number, number][] }>()
+  for (const r of rows) {
+    const key = `${r.source}|${r.kind}`
+    const g = spans.get(key) ?? spans.set(key, { kind: r.kind, list: [] }).get(key)!
+    const start = r.startedAt.getTime()
+    g.list.push([start, start + r.seconds * 1000])
+  }
+  const out = new Map<ActivityKind, number>()
+  for (const { kind, list } of spans.values()) {
+    list.sort((a, b) => a[0] - b[0])
+    let total = 0, [from, to] = list[0]
+    for (const [s, e] of list.slice(1)) {
+      if (s > to) { total += to - from; from = s; to = e } else to = Math.max(to, e)
+    }
+    total += to - from
+    out.set(kind, Math.min((out.get(kind) ?? 0) + Math.round(total / 1000), 86_400))
+  }
+  return out
+}
+
+/** The part of a host a site owns: `img.crunchyroll.com` → `crunchyroll.com`, `news.bbc.co.uk` → `bbc.co.uk` (a short list-free guess). */
+function siteOf(host: string) {
+  const p = host.toLowerCase().replace(/\.$/, '').split('.')
+  const two = p.length >= 3 && p.at(-1)!.length === 2 && p.at(-2)!.length <= 3
+  return p.slice(two ? -3 : -2).join('.')
+}
+
+/** Whether `url` is an address on the same site as `domain` (a page's host): a cover from anywhere else is not the page's own. */
+export function onSite(url: string, domain: string) {
+  try {
+    const u = new URL(url)
+    return /^https?:$/.test(u.protocol) && siteOf(u.hostname) === siteOf(domain.replace(/^www\./, ''))
+  } catch { return false }
+}

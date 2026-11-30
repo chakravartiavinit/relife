@@ -41,3 +41,33 @@ test('activity: page titles without unread counts and site names', async () => {
   assert.equal(pageTitle('Pull request #12 · relife', 'github.com'), 'Pull request #12 · relife')
   assert.equal(pageTitle(null, 'x.com'), null)
 })
+
+test('coveredSeconds counts overlapping stretches of one source once, and never more than a day', async () => {
+  const { coveredSeconds } = await import('./activity')
+  const at = (m: number) => new Date(Date.UTC(2026, 0, 1) + m * 60_000)
+  const row = (min: number, minutes: number, source = 'browser', kind: 'learning' | 'work' = 'learning') => ({ kind, source, startedAt: at(min), seconds: minutes * 60 })
+  // Separate and touching stretches add up; an overlap counts once.
+  assert.equal(coveredSeconds([row(0, 10), row(10, 5), row(30, 5)]).get('learning'), 20 * 60)
+  assert.equal(coveredSeconds([row(0, 60), row(30, 60), row(10, 5)]).get('learning'), 90 * 60)
+  // 500 stretches of 6 hours that all start within a minute are worth about 6 hours, not 3,000.
+  const flood = Array.from({ length: 500 }, (_, i) => ({ kind: 'learning' as const, source: 'browser', startedAt: new Date(at(0).getTime() + i * 100), seconds: 6 * 3600 }))
+  assert.ok(coveredSeconds(flood).get('learning')! <= 6 * 3600 + 60)
+  // Back to back, they still can't pass a day.
+  const chain = Array.from({ length: 500 }, (_, i) => row(i * 360, 360))
+  assert.equal(coveredSeconds(chain).get('learning'), 86_400)
+  // Other kinds and sources are counted on their own.
+  assert.equal(coveredSeconds([row(0, 10), row(0, 10, 'browser', 'work'), row(0, 10, 'mac')]).get('learning'), 20 * 60)
+  assert.equal(coveredSeconds([]).size, 0)
+})
+
+test('onSite: a cover counts as the page\'s own only on the same site', async () => {
+  const { onSite } = await import('./activity')
+  assert.ok(onSite('https://img.crunchyroll.com/a.png', 'beta.crunchyroll.com'))
+  assert.ok(onSite('https://www.crunchyroll.com/a.png', 'crunchyroll.com'))
+  assert.ok(onSite('https://cdn.bbc.co.uk/a.png', 'news.bbc.co.uk'))
+  assert.ok(!onSite('https://attacker.example/a.png', 'crunchyroll.com'))
+  assert.ok(!onSite('https://crunchyroll.com.attacker.example/a.png', 'crunchyroll.com'))
+  assert.ok(!onSite('https://other.co.uk/a.png', 'news.bbc.co.uk'))
+  assert.ok(!onSite('javascript:alert(1)', 'crunchyroll.com'))
+  assert.ok(!onSite('not a url', 'crunchyroll.com'))
+})

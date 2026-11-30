@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt, lte, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import type { Category } from '@/db/schema'
-import { appKey, classify, KIND_INFO, LIBRARY, pageTitle, type ActivityKind, type LibraryKind } from '@/domain/activity'
+import { appKey, classify, coveredSeconds, KIND_INFO, LIBRARY, onSite, pageTitle, type ActivityKind, type LibraryKind } from '@/domain/activity'
 import { requestJob } from './jobs'
 import { saveCover } from './library-images'
 import { persist } from './ingest'
@@ -107,10 +107,12 @@ export async function recordSegments(user: User, segs: SegmentInput[]) {
 
 /** One day's minutes per kind into the screen.* trackers (and learning.minutes). Re-runs replace the day. */
 export async function rollupDay(user: User, date: string) {
-  const rows = await db.select({ kind: schema.activity.kind, s: sql<number>`sum(${schema.activity.seconds})::int` }).from(schema.activity)
-    .where(and(eq(schema.activity.userId, user.id), eq(schema.activity.localDate, date))).groupBy(schema.activity.kind)
+  const rows = await db.select({ kind: schema.activity.kind, source: schema.activity.source, startedAt: schema.activity.startedAt, seconds: schema.activity.seconds })
+    .from(schema.activity).where(and(eq(schema.activity.userId, user.id), eq(schema.activity.localDate, date)))
+  // Overlapping stretches of one source count once: a post can't make a day longer than the time it spans.
+  const covered = coveredSeconds(rows)
   for (const [kind, r] of Object.entries(ROLLUP) as [ActivityKind, NonNullable<(typeof ROLLUP)[ActivityKind]>][]) {
-    const minutes = Math.round((rows.find((x) => x.kind === kind)?.s ?? 0) / 60)
+    const minutes = Math.round((covered.get(kind) ?? 0) / 60)
     await persist(user, {
       kind: 'entry', tracker: r.slug, date, value: minutes, source: 'activity', verified: true,
       defaults: { name: r.name, category: r.category, kind: 'duration', unit: 'min', direction: r.direction, target: r.target },
@@ -128,8 +130,11 @@ export async function trackCourse(user: User, domain: string, path: string, c: C
   const items = await db.select().from(schema.learningItems).where(eq(schema.learningItems.userId, user.id))
   let item = items.find((i) => i.url && (url.startsWith(i.url) || i.url === url)) ?? items.find((i) => i.title === c.title && i.provider === domain)
   if (!item && c.track) {
+    // A page picks what an auto-added item is called, so only a few may appear a day; pressing "Track this" is not limited.
+    if (c.auto && (await autoAddedToday(user)) >= MAX_AUTO_ITEMS_PER_DAY) return null
     ;[item] = await db.insert(schema.learningItems).values({
       userId: user.id, title: c.title.slice(0, 200), provider: domain, url, status: 'active', kind: c.kind ?? (c.auto ? await kindForSite(user, domain) : 'course'),
+      ...(c.auto ? { meta: { auto: true } } : {}),
     }).returning()
   }
   if (!item) return null
@@ -138,7 +143,9 @@ export async function trackCourse(user: User, domain: string, path: string, c: C
     .from(schema.activity)
     .where(and(eq(schema.activity.userId, user.id), sql`${schema.activity.meta}->'course'->>'url' = ${item.url}`))
   const meta = (item.meta ?? {}) as { manualMinutes?: number; current?: string; iconOnly?: boolean }
-  const image = !item.image && (c.image || c.icon) ? await saveCover(item.id, (c.image ?? c.icon)!) : null
+  // The server fetches the picture, so one the page picked on its own (auto) must come from the page's own site.
+  const cover = c.image ?? c.icon
+  const image = !item.image && cover && (!c.auto || onSite(cover, domain)) ? await saveCover(item.id, cover) : null
   const iconOnly = image ? !c.image : meta.iconOnly
   await db.update(schema.learningItems).set({
     minutesLogged: Math.round(m.s / 60) + (meta.manualMinutes ?? 0),
@@ -152,6 +159,16 @@ export async function trackCourse(user: User, domain: string, path: string, c: C
     updatedAt: new Date(),
   }).where(eq(schema.learningItems.id, item.id))
   return item.id
+}
+
+/** How many items the extension may add on its own in 24 hours (while an episode plays), however many pages ask. */
+const MAX_AUTO_ITEMS_PER_DAY = 5
+
+async function autoAddedToday(user: User) {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.learningItems).where(and(
+    eq(schema.learningItems.userId, user.id), sql`${schema.learningItems.meta}->>'auto' = 'true'`, gte(schema.learningItems.createdAt, new Date(Date.now() - 86_400_000)),
+  ))
+  return r.n
 }
 
 /** A series added on its own: a course on a learning site, a show on an entertainment one, else a video series. */
