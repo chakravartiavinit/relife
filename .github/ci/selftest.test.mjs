@@ -451,6 +451,51 @@ test('android release: a missing or broken keystore secret fails; a good one is 
   unlinkSync(out)
 })
 
+test('android release: signing secrets come from the android-release environment, and a tag off main is refused before them', () => {
+  fresh()
+  const yml = readFileSync(join(box, '.github/workflows/android.yml'), 'utf8')
+  assert.match(yml, /^ {4}environment: android-release$/m, 'the release job must use the android-release environment')
+  const check = yml.match(/- name: Refuse a tag that is not on main\n {8}run: \|\n((?: {10}.*\n)+)/)
+  assert.ok(check, 'the release workflow no longer checks that the tag is on main')
+  assert.ok(yml.indexOf('Refuse a tag that is not on main') < yml.indexOf('secrets.ANDROID_'), 'the check must run before any signing secret is used')
+  // Run the real script in a tiny repo: one commit on main, one on a side branch.
+  const dir = join(box, '.selftest-tag-repo')
+  mkdirSync(dir, { recursive: true })
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, encoding: 'utf8' }).trim()
+  g('init', '-q', '-b', 'main')
+  g('commit', '-q', '--allow-empty', '-m', 'on main')
+  const onMain = g('rev-parse', 'HEAD')
+  g('update-ref', 'refs/remotes/origin/main', onMain)
+  g('commit', '-q', '--allow-empty', '-m', 'only on a side branch')
+  const offMain = g('rev-parse', 'HEAD')
+  const check_ = (sha) => run('bash', ['-ec', check[1]], { cwd: '.selftest-tag-repo', env: { GITHUB_SHA: sha, GITHUB_REF_NAME: 'android-v9' } })
+  passes(check_(onMain))
+  fails(check_(offMain), /not on main/)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('compose: the public demo and its database sit on their own network, apart from postgres and ollama', (t) => {
+  fresh()
+  if (!need(t, 'docker')) return
+  const r = run('docker', ['compose', '--profile', 'app', '--profile', 'ai', '--profile', 'demo', 'config', '--format', 'json'])
+  passes(r)
+  const nets = (name) => Object.keys(JSON.parse(r.out).services[name].networks ?? {}).sort()
+  assert.deepEqual(nets('demo'), ['demo'])
+  assert.deepEqual(nets('demo-db'), ['demo'])
+  for (const name of ['postgres', 'web', 'worker', 'ollama']) assert.ok(!nets(name).includes('demo'), `${name} must not join the demo network`)
+})
+
+test('entrypoint: migrate warns while the database password is the default, and only then', () => {
+  fresh()
+  // The real script with its working directory moved and `tsx` stubbed out, so only the warning is under test.
+  write('.selftest-bin/tsx', '#!/bin/sh\nexit 0\n')
+  chmodSync(join(box, '.selftest-bin/tsx'), 0o755)
+  write('.selftest-bin/entrypoint.sh', readFileSync(join(box, 'docker/entrypoint.sh'), 'utf8').replace('cd /app/apps/web', 'cd /tmp'))
+  const migrate = (url) => run('sh', ['.selftest-bin/entrypoint.sh', 'migrate'], { env: { DATABASE_URL: url, PATH: `${join(box, '.selftest-bin')}:${process.env.PATH}` } })
+  assert.match(migrate('postgres://relife:relife@postgres:5432/relife').out, /database password is the default/)
+  assert.doesNotMatch(migrate(`postgres://relife:${'x'.repeat(8)}@postgres:5432/relife`).out, /default/)
+})
+
 // --- native: Swift and Gradle in Docker (CI_SELFTEST_NATIVE=1) ---------------------------------------------------
 
 function docker(t, image, workdir, script, extra = []) {
@@ -485,4 +530,16 @@ test('android: a CI release build without the keystore refuses to sign with the 
   fresh()
   const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', './gradlew --no-daemon -q assembleRelease 2>&1', ['-e', 'GRADLE_USER_HOME=/cache/gradle', '-e', 'CI=true'])
   if (r) fails(r, /Refusing to sign with the debug key/)
+})
+
+test('android: a Gradle dependency whose checksum does not match gradle/verification-metadata.xml fails the build', SLOW, (t) => {
+  fresh()
+  const file = join(box, 'apps/android/gradle/verification-metadata.xml')
+  assert.ok(existsSync(file), 'apps/android/gradle/verification-metadata.xml is missing')
+  const xml = readFileSync(file, 'utf8')
+  const tampered = xml.replace(/(<sha256 value=")[0-9a-f]{64}"/, `$1${'0'.repeat(64)}"`)
+  assert.notEqual(tampered, xml)
+  writeFileSync(file, tampered)
+  const r = docker(t, 'ghcr.io/cirruslabs/android-sdk:36', 'apps/android', './gradlew --no-daemon --console=plain assembleDebug 2>&1', ['-e', 'GRADLE_USER_HOME=/cache/gradle'])
+  if (r) fails(r, /Dependency verification failed/)
 })

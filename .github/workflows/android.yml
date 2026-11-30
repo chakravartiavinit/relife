@@ -1,5 +1,6 @@
 # The signed Android release. The checks on pull requests are the `android` job in ci.yml (gated by ci-ok).
-# An `android-v*` tag builds the release APK from the repository secrets and attaches it to a GitHub release.
+# An `android-v*` tag builds the release APK and attaches it to a GitHub release. The signing secrets live in the
+# `android-release` environment (not repository secrets), and the tagged commit must be on main.
 name: Android release
 
 on:
@@ -18,12 +19,20 @@ jobs:
     name: Signed release APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The four ANDROID_* secrets belong to this environment only. Add a required reviewer and limit its deployment
+    # tags to android-v* in the repository settings.
+    environment: android-release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # A tag can point at any commit, including one nobody reviewed. Only code that is on main gets the signing key.
+      - name: Refuse a tag that is not on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME points at a commit that is not on main"; exit 1; }
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -33,7 +42,7 @@ jobs:
         with:
           cache-read-only: true
       # app/build.gradle.kts refuses a CI release without ANDROID_KEYSTORE_PATH, so a missing secret fails here.
-      - name: Write the keystore from the repository secret
+      - name: Write the keystore from the environment secret
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: sh tools/write-keystore.sh "$RUNNER_TEMP/release.jks"

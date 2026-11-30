@@ -164,11 +164,13 @@ try {
   await a.waitForLoadState('networkidle')
   await join(a, 'alice@example.com')
   await a.getByText('Check your inbox to confirm your spot.').first().waitFor()
-  const dup = await mailLink('alice@example.com', beforeDup)
-  assert.match(dup.subject, /Here's your spot/)
-  step('duplicate confirmed sends the status link, not a confirmation')
-  // That rotated Alice's token: use the newest link from here on.
-  const aliceUrl = dup.url
+  for (let i = 0; i < 50 && mailCount() === beforeDup; i++) await new Promise((r) => setTimeout(r, 200))
+  const dup = readFileSync(logPath, 'utf8').split('[email:console]').slice(1).slice(beforeDup).find((c) => c.includes('to=alice@example.com '))
+  assert.match(dup ?? '', /subject="You're already on the/)
+  assert.doesNotMatch(dup, /\/w\//, 'a mail to a confirmed address carries no status link')
+  step('duplicate confirmed gets a mail without a status link, not a confirmation')
+  // A confirmed row keeps its token, so the link from the confirmation mail still works.
+  const aliceUrl = second.url
 
   // --- Referral: B joins through A's link, confirms, A moves up 10 -------------------------------------------
   const ctxB = await ctxFor('10.0.0.2')
