@@ -81,9 +81,14 @@ export function sameOrigin(h: { get(n: string): string | null }) {
 
 /**
  * The Chrome extension's pages and worker send `Origin: chrome-extension://<32 letters>` on a POST, which is never the
- * server's Host. The pairing routes accept it (the extension is a native client: it gets a token, never a cookie).
+ * server's Host. The pairing routes accept it (the extension is a native client: it gets a token, never a cookie). Any
+ * extension id passes unless RELIFE_EXTENSION_IDS (comma-separated) pins the ones this server's owner installed.
  */
-export const fromExtension = (h: { get(n: string): string | null }) => /^chrome-extension:\/\/[a-p]{32}$/.test(h.get('origin') ?? '')
+export function fromExtension(h: { get(n: string): string | null }, ids = process.env.RELIFE_EXTENSION_IDS) {
+  const id = h.get('origin')?.match(/^chrome-extension:\/\/([a-p]{32})$/)?.[1]
+  const pinned = ids?.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+  return !!id && (!pinned?.length || pinned.includes(id))
+}
 
 /** The pairing routes' check: this site's own pages, native clients (no Origin) and the extension. */
 export const pairOriginAllowed = (h: { get(n: string): string | null }) => sameOrigin(h) || fromExtension(h)

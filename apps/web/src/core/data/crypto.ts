@@ -59,7 +59,7 @@ export async function decryptFile(from: string, to: string, pass: string): Promi
   if (!head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error(`This is not an encrypted ${brand.name} backup.`)
   const salt = head.subarray(MAGIC.length, MAGIC.length + 16)
   const iv = head.subarray(MAGIC.length + 16)
-  const decipher = createDecipheriv('aes-256-gcm', await derive(pass, salt), iv)
+  const decipher = createDecipheriv('aes-256-gcm', await derive(pass, salt), iv, { authTagLength: TAG })
   decipher.setAuthTag(tag)
   try {
     const body = size - TAG === HEADER ? Readable.from([]) : createReadStream(from, { start: HEADER, end: size - TAG - 1 })

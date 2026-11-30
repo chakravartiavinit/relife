@@ -272,3 +272,23 @@ test('demo: sign-in pages go home, health keeps its loopback rule, a bad host is
     assert.equal((await gate(req('/', { host: 'evil.example' }), deps())).status, 421)
   })
 })
+
+test('AUTHZ-1: a page or server action never sees an Authorization header, an API route still does', async () => {
+  const forwarded = (r: Response) => r.headers.get('x-middleware-override-headers')?.split(',') ?? null
+  const cookie = { cookie: `relife=${GOOD}` }
+  // A signed-in person's page with someone else's low-scope token riding along.
+  const page = await gate(req('/wealth', { headers: { ...cookie, authorization: 'Bearer rlf_x_other' } }), deps())
+  assert.equal(kind(page), 'next')
+  assert.ok(forwarded(page) && !forwarded(page)!.includes('authorization') && forwarded(page)!.includes('cookie'))
+  const action = await gate(req('/wealth', { method: 'POST', headers: { ...cookie, authorization: 'Bearer rlf_x_other', 'next-action': 'abc', origin: 'http://127.0.0.1:3030' } }), deps())
+  assert.equal(kind(action), 'next')
+  assert.ok(forwarded(action) && !forwarded(action)!.includes('authorization'))
+  // "Trust this Mac" mints a session for the page: same.
+  const minted = await gate(req('/', { headers: { ...NAV, authorization: 'Bearer rlf_x_other' } }), deps())
+  assert.ok(forwarded(minted) && !forwarded(minted)!.includes('authorization'))
+  // No bearer: nothing is rewritten. An API route keeps its bearer (the Mac app, the extension, the Android app).
+  assert.equal(forwarded(await gate(req('/wealth', { headers: cookie }), deps())), null)
+  const api = await gate(req('/api/v1/today', { headers: { authorization: `Bearer ${GOOD}` } }), deps())
+  assert.equal(kind(api), 'next')
+  assert.equal(forwarded(api), null)
+})

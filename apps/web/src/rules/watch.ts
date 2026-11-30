@@ -13,6 +13,7 @@ import { localDate, addDays } from '@/core/time'
 import type { Alert, Rule } from '@/core/types'
 import type { User } from '@/core/user'
 import { habitSignals } from '@/domain/basket'
+import { stripLinks } from '@/domain/links'
 import { formatMoney, USD_STABLES } from '@/domain/money'
 import { describeLink, findLinks, formatValue } from '@/domain/patterns'
 import { badness, dataLines, iconFor, monthPaceRow, plain, portfolioRows, signalRows, subscriptionsRow, type Holding, type Position, type Row } from '@/domain/watch'
@@ -168,6 +169,15 @@ export type Pick = { row: Row; urgent: boolean; about: 'today' | 'week'; title: 
 /** The same table checked an hour ago with nothing new: no need to ask again. */
 let lastAsked = ''
 
+/**
+ * A nudge as the model wrote it, made safe to send: trimmed, cut to length, and any link defanged. The text goes to Telegram
+ * and push through alertText, which only escapes, and a merchant or item name in the data can steer the model into writing one.
+ */
+export const modelPick = (row: Row, n: { urgent: boolean; about: 'today' | 'week'; title: string; what: string; action: string }): Pick => ({
+  row, urgent: n.urgent, about: n.about,
+  title: stripLinks(n.title.trim().slice(0, 80)), what: stripLinks(n.what.trim().slice(0, 300)), action: stripLinks(n.action.trim().slice(0, 160)) || undefined,
+})
+
 /** The AI decides what deserves a nudge now. Null without a model (or when it fails). */
 async function aiPick(user: User, rows: Row[], now: Date): Promise<Pick[] | null> {
   const { aiEnabled, model } = await import('@/ai/models')
@@ -205,7 +215,7 @@ async function aiPick(user: User, rows: Row[], now: Date): Promise<Pick[] | null
     })
     return (res.output?.nudges ?? []).flatMap((n) => {
       const row = rows.find((r) => r.topic === n.topic)
-      return row ? [{ row, urgent: n.urgent, about: n.about, title: n.title.trim().slice(0, 80), what: n.what.trim().slice(0, 300), action: n.action.trim().slice(0, 160) || undefined }] : []
+      return row ? [modelPick(row, n)] : []
     })
   } catch {
     lastAsked = '' // try again next hour

@@ -4,7 +4,7 @@ import { connectors } from '@/connectors'
 import { isMock, sql } from '@/db'
 import { isDemo } from '../demo'
 import { integration } from '../integrations'
-import { assertKeyReady, encrypt } from '../secrets'
+import { assertKeyReady, encrypt, rowAad } from '../secrets'
 import { clearUserCache } from '../user'
 import { EXPORT_FORMAT, EXPORT_VERSION, FORMAT_FILE, MANIFEST_FILE, tableFile, type ExportManifest } from './export'
 import { exportTables, schemaHash } from './tables'
@@ -97,14 +97,14 @@ export async function importExport(path: string, o: { allowMock?: boolean; log?:
       const rows = batch.map((l) => JSON.parse(l) as Record<string, unknown>)
       const have = await columnsOf(table)
       const cols = Object.keys(rows[0]).filter((c) => have.has(c))
-      const settings: { id: string; values: Record<string, string> }[] = []
+      const settings: { id: string; aad: string; values: Record<string, string> }[] = []
       for (const r of rows) {
         for (const c of rule.selfRef ?? []) {
           if (r[c] != null) selfRefs.set(c, [...(selfRefs.get(c) ?? []), { id: r.id as string, value: r[c] }])
           r[c] = null
         }
         if (table === 'connections') {
-          if (r.settings) settings.push({ id: r.id as string, values: r.settings as Record<string, string> })
+          if (r.settings) settings.push({ id: r.id as string, aad: rowAad({ userId: r.user_id as string, connectorId: r.connector_id as string }), values: r.settings as Record<string, string> })
           if (r.enabled && needsKeys(r.connector_id as string)) result.reconnect.push(r.connector_id as string)
         }
       }
@@ -114,7 +114,7 @@ export async function importExport(path: string, o: { allowMock?: boolean; log?:
         `insert into ${quote(table)} (${list}) select ${list} from json_populate_recordset(null::${quote(table)}, $1::text::json)`,
         [JSON.stringify(rows)],
       )
-      for (const s of settings) await tx`update connections set secrets_encrypted = ${encrypt(s.values)} where id = ${s.id}`
+      for (const s of settings) await tx`update connections set secrets_encrypted = ${encrypt(s.values, s.aad)} where id = ${s.id}`
       result.rows[table] = (result.rows[table] ?? 0) + rows.length
       if (table === 'users') {
         // The imported user replaces the row the install made for itself; devices that are already paired follow it.

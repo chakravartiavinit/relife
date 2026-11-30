@@ -9,11 +9,11 @@ import type { SyncPeek } from './types'
 const ago = (ms: number) => { const a = agoShort(ms); return a === 'just now' ? a : `${a} ago` }
 
 /** How data is flowing: the worker's heartbeat and every enabled connection, failing ones first. */
-export async function loadSyncPeek(_user: User): Promise<SyncPeek> {
+export async function loadSyncPeek(user: User): Promise<SyncPeek> {
   const now = Date.now()
   const [[beat], sources] = await Promise.all([
     db.select().from(schema.heartbeats).where(eq(schema.heartbeats.name, 'worker')),
-    connectorStatus(),
+    connectorStatus(user),
   ])
   const alive = workerAlive(beat?.at, now)
   const on = sources.filter((s) => s.connection?.enabled)

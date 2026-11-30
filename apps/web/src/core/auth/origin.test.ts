@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { fromExtension, pairOriginAllowed } from './request'
 import { isSecureRequest, requestOrigin, sessionCookieOf, tokenOf } from './trust'
 
 const h = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase()] ?? null })
@@ -61,4 +62,26 @@ test('pairOriginAllowed: this site, native clients and the extension may pair; a
   for (const o of [{ origin: 'http://evil.example' }, { origin: 'null' }, { origin: 'chrome-extension://short' }, { origin: `chrome-extension://${id}.evil.example` }, { origin: `moz-extension://${id}` }]) assert.ok(!pairOriginAllowed(h({ host: '127.0.0.1:3030', ...o })), JSON.stringify(o))
   assert.ok(fromExtension(h({ origin: `chrome-extension://${id}` })))
   assert.ok(!fromExtension(h({})))
+})
+
+const EXT = 'a'.repeat(32)
+const OTHER_EXT = 'b'.repeat(32)
+
+test('AUTH-12: any extension id passes unless RELIFE_EXTENSION_IDS pins the installed ones', () => {
+  const origin = (id: string) => h({ origin: `chrome-extension://${id}` })
+  assert.ok(fromExtension(origin(EXT), undefined) && fromExtension(origin(OTHER_EXT), ''), 'unpinned: as before')
+  assert.ok(fromExtension(origin(EXT), ` ${EXT.toUpperCase()}, ${'c'.repeat(32)} `), 'pinned, case and spaces aside')
+  assert.ok(!fromExtension(origin(OTHER_EXT), EXT), 'another extension is refused')
+  assert.ok(!fromExtension(h({ origin: 'chrome-extension://short' }), undefined) && !fromExtension(h({}), undefined))
+  assert.ok(pairOriginAllowed(h({ host: '127.0.0.1:3030', origin: 'http://127.0.0.1:3030' })) && pairOriginAllowed(h({})))
+  assert.ok(!pairOriginAllowed(h({ host: '127.0.0.1:3030', origin: 'https://evil.example' })))
+})
+
+test('AUTH-2: a page on another site cannot start a device request', async () => {
+  const { POST } = await import('../../app/api/v1/pair/requests/route')
+  const post = (headers: Record<string, string>) => POST(new Request('http://127.0.0.1:3030/api/v1/pair/requests', { method: 'POST', headers: { host: '127.0.0.1:3030', ...headers }, body: JSON.stringify({ kind: 'browser', name: 'Chrome on macOS' }) }))
+  for (const origin of ['https://evil.example', 'null', 'http://127.0.0.1:8080']) {
+    const r = await post({ origin, 'sec-fetch-site': 'cross-site', 'content-type': 'text/plain;charset=UTF-8' })
+    assert.equal(r.status, 403, origin)
+  }
 })

@@ -1,6 +1,6 @@
 import { PairRequestStart, type PairRequestStarted } from '@relife/contract'
 import { PairError, startRequest } from '@/core/auth/pairing'
-import { apiError } from '@/core/auth/request'
+import { apiError, pairOriginAllowed } from '@/core/auth/request'
 import { clientIp, limitKey, requestOrigin } from '@/core/auth/trust'
 import { hostName } from '@/core/hosts'
 
@@ -8,6 +8,9 @@ import { hostName } from '@/core/hosts'
 // which is why the approve page names the device and where it asked from, and why only 5 may wait at once.
 
 export async function POST(req: Request) {
+  // Not from another site (a browser always sends Origin on a cross-site POST): a page could otherwise fill this Mac's
+  // request slots and show the owner approval prompts that look local.
+  if (!pairOriginAllowed(req.headers)) return apiError(403, 'forbidden', 'This request came from another site.')
   const body = PairRequestStart.safeParse(await req.json().catch(() => null))
   if (!body.success) return apiError(400, 'bad_request', 'Say what kind of device this is and give it a name.')
   const host = req.headers.get('host') ?? ''

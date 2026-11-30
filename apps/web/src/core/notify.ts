@@ -18,15 +18,20 @@ function client() {
   return api.client
 }
 
+/** A person's own chat with the bot: Telegram gives a private chat its user's positive id. Groups and channels are negative. */
+export const isPrivateChatId = (id: string) => /^\d+$/.test(id)
+
 /**
  * A person's Telegram chat: the one they linked, else (the owner only) the TELEGRAM_ALLOWED_CHAT_ID typed into the
  * Connections page before people could link their own. The .env value is the server's: a member never inherits it.
  */
 export function chatIdOf(user: Pick<User, 'id' | 'role' | 'profile'>): string | undefined {
   const t = user.profile?.telegram
-  if (t?.chatId) return t.chatId
+  // A group id (negative) is no one's chat: messages to it would reach every member.
+  if (t?.chatId) return isPrivateChatId(t.chatId) ? t.chatId : undefined
   if (t) return undefined // unlinked on purpose: the .env value does not come back
-  return user.role === 'owner' ? envFor(user.id, 'TELEGRAM_ALLOWED_CHAT_ID') || undefined : undefined
+  const typed = user.role === 'owner' ? envFor(user.id, 'TELEGRAM_ALLOWED_CHAT_ID') || undefined : undefined
+  return typed && isPrivateChatId(typed) ? typed : undefined
 }
 
 /** The bot is set up and this person (default: the one in scope, as before several people shared a server) has a chat. */

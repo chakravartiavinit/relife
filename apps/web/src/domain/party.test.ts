@@ -140,6 +140,13 @@ describe('cheers and order', () => {
     assert.equal(cheerText(null, 'Morning crew'), 'Someone cheered you on in Morning crew')
   })
 
+  test('names are escaped: a member cannot send markup in a cheer (INPUT-2)', () => {
+    assert.equal(
+      cheerText('<a href="https://evil.example/">Sign in again</a>', '<b>x</b> & <x'),
+      '&lt;a href="https://evil.example/"&gt;Sign in again&lt;/a&gt; cheered you on in &lt;b&gt;x&lt;/b&gt; &amp; &lt;x',
+    )
+  })
+
   test('members are ordered by when they joined, not by score', () => {
     const rows = [{ id: 'c', joined: '2026-02-01' }, { id: 'a', joined: '2026-01-01' }, { id: 'b', joined: '2026-01-01' }]
     assert.deepEqual(joinOrder(rows).map((r) => r.id), ['a', 'b', 'c'])

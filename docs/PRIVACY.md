@@ -48,13 +48,25 @@ counts and time (never the prompt).
 | Reading an order page (`parse.orders.<app>`) | The visible text of one order-history page, when the app's own data was not usable. |
 | The System's daily quests (`system.*`) | The quest candidates ReLife computed, your recent quests, patterns across areas and this week's screen-time totals. |
 
-**Masking.** Unless `LLM_MASK=false`, long digit runs (account, card and phone numbers) and UPI handles are hidden
-before a prompt leaves (`apps/web/src/ai/mask.ts`). Masking does not hide merchant names, amounts, routine names or
-your profile text: those still go to a cloud model. Use a local model if that matters to you.
+**Masking.** Unless `LLM_MASK=false`, long digit runs, card numbers written in groups (`4111 1111 1111 1111`,
+`4111-1111-1111-1111`; only when they pass a card check, so lists of counts and ranges are left alone), phone numbers (`+91 98765 43210`, or `98765 43210` after a word like phone or call), account numbers with a letter prefix (`AC123456789012`) and
+UPI handles are hidden before a prompt leaves. It is applied once, to the system text, prompt and messages of every
+model call (`generate()` in `apps/web/src/ai/run.ts`, patterns in `apps/web/src/ai/mask.ts`), so it covers the text you
+typed in your profile and setup too. Masking does not hide merchant names, amounts, routine names or the rest of your
+profile text: those still go to a cloud model. Order ids of 17 digits or more are left as they are, because the model
+must copy them back exactly. Use a local model if that matters to you.
+
+**Limits on AI use.** Each person can make 200 model calls per 24 hours (`LLM_DAILY_CALLS`; `0` removes the limit), and
+the Telegram bot answers one question per chat at a time. The owner pays for the shared model, so these keep one person
+(or a flood of messages) from running up the bill.
+
+**What the model can put in a message.** Text the model writes into a Telegram or push message has any web link
+is made inert (`amazon[.]in`, `https[:]//…`), so it reads the same but nothing opens, and an order it reads from a page is kept only when the page shows a matching total (and id).
+Text from imported pages can try to steer a model; these checks make that harmless to your messages and spending.
 
 ## Messages
 
-Telegram, when you connect it: message text passes through Telegram's servers. The bot answers only your chat.
+Telegram, when you connect it: message text passes through Telegram's servers. The bot answers only your own private chat with it; a group chat is never linked, and a group that was linked earlier stops working.
 
 Browser push, when you turn it on for a device: the notification (title and body, clipped) is encrypted for that browser and
 passes through its push service (Google, Mozilla or Apple). The service sees that a message was sent, not what it says.

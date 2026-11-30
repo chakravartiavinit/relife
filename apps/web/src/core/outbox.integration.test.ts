@@ -32,7 +32,7 @@ test('one message fans out to Telegram and push, with the rules applied once', {
   const keys = ['TELEGRAM_BOT_TOKEN'] as const
   let linkedChat = false
   const profileNow = (categories: NonNullable<typeof user.profile.notifications>['categories'] = user.profile.notifications?.categories ?? {}) =>
-    ({ notifications: { quiet: null, categories }, ...(linkedChat ? { telegram: { chatId: 'test', linkedAt: new Date().toISOString() } } : {}) }) as typeof user.profile
+    ({ notifications: { quiet: null, categories }, ...(linkedChat ? { telegram: { chatId: '4242', linkedAt: new Date().toISOString() } } : {}) }) as typeof user.profile
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
   const setTelegram = (on: boolean) => { for (const k of keys) { if (on) process.env[k] = 'test'; else delete process.env[k] }; linkedChat = on; user.profile = profileNow() }
   const setPush = async (on: boolean) => {

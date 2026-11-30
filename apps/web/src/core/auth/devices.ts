@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import type { DeviceKind, Scope } from '@relife/contract'
 import { db, schema } from '@/db'
 import { env } from '../env'
@@ -114,6 +114,8 @@ const LEGACY: { env: string; kind: DeviceKind; scope: Scope; name: string }[] = 
 export async function syncLegacyTokens(userId: string, get: (name: string) => string | undefined = env) {
   for (const l of LEGACY) {
     const value = get(l.env)?.trim()
+    // The value is the owner's own choice and never expires; a short one can be guessed. Warn rather than break the Shortcut.
+    if (value && value.length < 32) console.warn(`[auth] ${l.env} is shorter than 32 characters: anyone who can reach this server can guess it. Pair the device again, or use a long random value (openssl rand -hex 24).`)
     const mine = await db.select().from(schema.devices).where(and(
       eq(schema.devices.userId, userId), sql`${schema.devices.meta}->>'legacy' = 'true'`, sql`${l.scope} = any(${schema.devices.scopes})`,
     ))
@@ -132,6 +134,27 @@ export async function syncLegacyTokens(userId: string, get: (name: string) => st
     await db.insert(schema.devices).values({
       userId, kind: l.kind, name: l.name, scopes: [l.scope], tokenHash: hash, meta: { legacy: true }, expiresAt: FOREVER,
     }).onConflictDoNothing({ target: schema.devices.tokenHash })
+  }
+}
+
+/**
+ * The .env tokens are the owner's, but before the owner-only sync a member's key load could be first to make their row, and
+ * the unique token hash then kept it theirs for good. Run for the owner before `syncLegacyTokens`: a live legacy row under
+ * someone else whose token is the .env value moves to the owner; a revoked one is deleted (a member has no say over the
+ * owner's token) so the sync makes it new; any other legacy row under someone else is a retired token and is deleted.
+ */
+export async function reclaimLegacyTokens(ownerId: string, get: (name: string) => string | undefined = env) {
+  for (const l of LEGACY) {
+    const value = get(l.env)?.trim()
+    const hash = value ? hashToken(value) : null
+    const strays = await db.select().from(schema.devices).where(and(
+      ne(schema.devices.userId, ownerId), sql`${schema.devices.meta}->>'legacy' = 'true'`, sql`${l.scope} = any(${schema.devices.scopes})`,
+    ))
+    for (const d of strays) {
+      if (hash && d.tokenHash.equals(hash) && !d.revokedAt) await db.update(schema.devices).set({ userId: ownerId }).where(eq(schema.devices.id, d.id))
+      else await db.delete(schema.devices).where(eq(schema.devices.id, d.id))
+      forgetDevice(d.id) // the cached copy names the old person
+    }
   }
 }
 
