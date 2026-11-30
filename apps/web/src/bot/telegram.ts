@@ -22,16 +22,38 @@ import { env } from '@/core/env'
 
 const SNOOZE = [{ min: 15, label: '15 min' }, { min: 60, label: '1 hour' }, { min: 180, label: '3 hours' }]
 
+/** What a group or channel is told, since only the person's own private chat is trusted: in a group every member would act as them. */
+export const PRIVATE_ONLY = `${brand.name} answers in private chats only, so that only you can use your data. Message me directly and tap Link Telegram under You › Notifications. This group is not linked to anyone.`
+
 /** Long-polling bot, one for the server: each chat belongs to a person, and a handler runs as them. Returns null when TELEGRAM_BOT_TOKEN is not set. */
 export function startBot(): Bot | null {
   const token = env('TELEGRAM_BOT_TOKEN')
   if (!token) return null
-  const bot = new Bot(token)
+  const bot = createBot(token)
+  void registerProfile(bot)
 
-  // Only a linked chat gets through, and it runs as the person it belongs to (runAs wraps the handler, not the registration:
-  // the person is found per update). `/start <code>` links a chat to the person whose code it is (You › Notifications).
+  // A wrong token (401) or a second poller (409) rejects here. Log it instead of crashing the worker,
+  // which would take the scheduler (and, under `npm run dev`, the web app) down with it.
+  bot.start({ drop_pending_updates: false, onStart: (me) => console.log(`[bot] @${me.username} polling`) })
+    .catch((e) => console.error('[bot] stopped:', e instanceof Error ? e.message : e))
+  return bot
+}
+
+/** The bot with its handlers, not yet polling. */
+export function createBot(token: string, options?: ConstructorParameters<typeof Bot>[1]): Bot {
+  const bot = new Bot(token, options)
+
+  // Only a linked private chat gets through, and it runs as the person it belongs to (runAs wraps the handler, not the
+  // registration: the person is found per update). `/start <code>` links a private chat to the person whose code it is
+  // (You › Notifications). A group is refused whatever is saved: the bot trusts a chat, so a group would hand every member in.
   bot.use(async (ctx, next) => {
-    const chat = String(ctx.chat?.id ?? '')
+    if (!ctx.chat) return
+    if (ctx.chat.type !== 'private') {
+      if (ctx.callbackQuery) await ctx.answerCallbackQuery({ text: PRIVATE_ONLY, show_alert: true }).catch(() => {})
+      else if (ctx.message?.text?.startsWith('/')) await ctx.reply(PRIVATE_ONLY).catch(() => {}) // commands only: not every line said in a group
+      return
+    }
+    const chat = String(ctx.chat.id)
     const text = ctx.message?.text ?? ''
     const code = text.match(/^\/start(?:@\w+)?\s+(\S+)/)?.[1]
     if (code) {
@@ -265,13 +287,6 @@ export function startBot(): Bot | null {
   })
 
   bot.catch((err) => console.error('[bot]', err.error instanceof Error ? err.error.message : err.error))
-
-  void registerProfile(bot)
-
-  // A wrong token (401) or a second poller (409) rejects here. Log it instead of crashing the worker,
-  // which would take the scheduler (and, under `npm run dev`, the web app) down with it.
-  bot.start({ drop_pending_updates: false, onStart: (me) => console.log(`[bot] @${me.username} polling`) })
-    .catch((e) => console.error('[bot] stopped:', e instanceof Error ? e.message : e))
   return bot
 }
 

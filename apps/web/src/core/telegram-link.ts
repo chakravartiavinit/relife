@@ -4,7 +4,7 @@ import { hashToken, isCode, newCode, normalizeCode } from './auth/tokens'
 import { FAILED_REDEEMS_PER_IP, FAILED_REDEEM_WINDOW_MS } from './auth/mode'
 import { clearFailures, hit } from './auth/ratelimit'
 import { clearUserCache, type User } from './user'
-import { chatIdOf } from './notify'
+import { chatIdOf, isPrivateChatId } from './notify'
 import { env } from './env'
 
 // One Telegram bot per server (the owner's bot token); each person links their own chat to it. You › Notifications shows
@@ -25,10 +25,11 @@ export async function createLinkCode(user: Pick<User, 'id'>, now = new Date()) {
   return { code, expiresAt: row.expiresAt }
 }
 
-export type LinkResult = { ok: true; user: User } | { ok: false; reason: 'bad_code' | 'rate_limited' }
+export type LinkResult = { ok: true; user: User } | { ok: false; reason: 'bad_code' | 'rate_limited' | 'not_private' }
 
 /** The bot got `/start <code>` from `chatId`. One use; wrong tries count against the chat. */
 export async function redeemLinkCode(raw: string, chatId: string, now = new Date()): Promise<LinkResult> {
+  if (!isPrivateChatId(chatId)) return { ok: false, reason: 'not_private' } // a group would give every member this person's data
   const key = `telegram-link:${chatId}`
   const { wait } = await hit(key, FAILED_REDEEMS_PER_IP, FAILED_REDEEM_WINDOW_MS)
   if (wait) return { ok: false, reason: 'rate_limited' }
@@ -71,10 +72,11 @@ export async function unlinkTelegram(user: Pick<User, 'id'>) {
 }
 
 /**
- * Who a Telegram chat belongs to, or null. A linked chat first; then the owner's legacy TELEGRAM_ALLOWED_CHAT_ID. A chat
+ * Who a private Telegram chat belongs to, or null. A linked chat first; then the owner's legacy TELEGRAM_ALLOWED_CHAT_ID. A chat
  * that is no one's gets nothing from the bot.
  */
 export async function userForChat(chatId: string): Promise<User | null> {
+  if (!isPrivateChatId(chatId)) return null // a group or channel never counts, even one linked before this was checked
   const [linked] = await db.select().from(schema.users).where(sql`${schema.users.profile}->'telegram'->>'chatId' = ${chatId}`).limit(1)
   if (linked && !linked.disabledAt) return linked
   const { ownerUser } = await import('./multi-user')
