@@ -19,10 +19,24 @@ const FIT_COLUMNS = { date: 'date', steps: 'step count', distanceM: 'distance (m
 
 type Found = { fit: ZipEntry[]; youtube: ZipEntry | null; youtubeHtml: boolean }
 
+/** A real Takeout holds a couple of Fit summary files. More entries, or more text in total, is a zip bomb: every picked entry is read into memory. */
+export const FIT_LIMITS = { entries: 50, totalBytes: 200 * 1024 * 1024 }
+
+export class TakeoutTooLarge extends Error {
+  constructor() { super('This Takeout holds far more Fit files than a real one. Export only Fit and YouTube and try again.'); this.name = 'TakeoutTooLarge' }
+}
+
+/** Throws TakeoutTooLarge when the Fit entries are too many or too big together (checked before any is read). */
+export function capFit(fit: Pick<ZipEntry, 'uncompressedSize'>[], limits = FIT_LIMITS) {
+  if (fit.length > limits.entries || fit.reduce((n, e) => n + e.uncompressedSize, 0) > limits.totalBytes) throw new TakeoutTooLarge()
+}
+
 async function scan(file: string): Promise<Found> {
   const entries = await listZip(file)
+  const fit = entries.filter((e) => FIT.test(e.fileName) && e.uncompressedSize < 50 * 1024 * 1024)
+  capFit(fit)
   return {
-    fit: entries.filter((e) => FIT.test(e.fileName) && e.uncompressedSize < 50 * 1024 * 1024),
+    fit,
     youtube: entries.find((e) => YT_JSON.test(e.fileName)) ?? null,
     youtubeHtml: entries.some((e) => YT_HTML.test(e.fileName)),
   }
@@ -71,7 +85,7 @@ export function youtubeDays(items: WatchItem[], tz: string): Map<string, { video
 
 export async function previewTakeout(file: string): Promise<ZipPreview | { ok: false; error: string }> {
   let f: Found
-  try { f = await scan(file) } catch { return { ok: false, error: "This isn't a zip file." } }
+  try { f = await scan(file) } catch (e) { return { ok: false, error: e instanceof TakeoutTooLarge ? e.message : "This isn't a zip file." } }
   if (!f.fit.length && !f.youtube) {
     return { ok: false, error: f.youtubeHtml ? 'Export YouTube history as JSON in Takeout and try again.' : 'No Fit or YouTube files found. In takeout.google.com tick only "Fit" and "YouTube and YouTube Music" (history as JSON).' }
   }
@@ -79,7 +93,8 @@ export async function previewTakeout(file: string): Promise<ZipPreview | { ok: f
   let from: string | undefined, to: string | undefined
   if (f.fit.length) {
     const days: FitDay[] = []
-    for (const text of (await readEntriesText(file, f.fit)).values()) days.push(...(parseFitCsv(text) ?? []))
+    // A loop, not push(...rows): spreading a few hundred thousand rows overflows the call stack.
+    for (const text of (await readEntriesText(file, f.fit)).values()) for (const d of parseFitCsv(text) ?? []) days.push(d)
     if (days.length) {
       const dates = days.map((d) => d.date).sort()
       from = dates[0]; to = dates[dates.length - 1]

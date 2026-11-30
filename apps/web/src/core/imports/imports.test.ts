@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { RawEvent } from '@/core/types'
 import type { User } from '@/core/user'
 import { emitAppleHealth, previewAppleHealth } from './apple-health'
-import { parseFitCsv, previewTakeout, emitTakeout, youtubeDays } from './takeout'
+import { capFit, FIT_LIMITS, parseFitCsv, previewTakeout, emitTakeout, youtubeDays } from './takeout'
 import { listZip, readEntriesText } from './files'
 import { emitStatement } from './statement'
 import { emitTrackerCsv } from './tracker-csv'
@@ -171,6 +171,26 @@ test('Takeout: only the summary file of Fit is read, never the per-day files; al
   // A zip with only per-day files has nothing to read.
   const only = write('per-day.zip', makeZip({ 'Takeout/Fit/Daily activity metrics/2024-01-01.csv': perDay }))
   assert.match((await previewTakeout(only) as { error: string }).error, /No Fit or YouTube files found/)
+})
+
+test('Takeout: too many Fit entries, or too many bytes in them, is refused before anything is read', async () => {
+  // INPUT-1: a small zip with the same Fit file under many prefixes made the preview read all of them into memory.
+  const files: Record<string, string> = {}
+  for (let i = 0; i <= FIT_LIMITS.entries; i++) files[`p${i}/Takeout/Fit/Daily activity metrics/Daily activity metrics.csv`] = FIT
+  const p = await previewTakeout(write('takeout-many.zip', makeZip(files)))
+  assert.equal(p.ok, false)
+  assert.match((p as { error: string }).error, /far more Fit files/)
+  delete files['p0/Takeout/Fit/Daily activity metrics/Daily activity metrics.csv']
+  assert.equal((await previewTakeout(write('takeout-limit.zip', makeZip(files)))).ok, true)
+  assert.throws(() => capFit([{ uncompressedSize: 120e6 }, { uncompressedSize: 120e6 }]), /far more Fit files/)
+  assert.doesNotThrow(() => capFit([{ uncompressedSize: 40e6 }, { uncompressedSize: 40e6 }]))
+})
+
+test('Takeout: a Fit CSV with hundreds of thousands of rows previews (no call-stack overflow)', async () => {
+  const rows = Array.from({ length: 300_000 }, () => '2024-01-01,5').join('\n')
+  const p = await previewTakeout(write('takeout-rows.zip', makeZip({ 'Takeout/Fit/Daily activity metrics/Daily activity metrics.csv': `Date,Step count\n${rows}\n` })))
+  assert.equal(p.ok, true)
+  assert.match((p as { found: string[] }).found[0], /300000 days/)
 })
 
 test('statement emit: the latest row of a day gets the latest time, whichever way the file is sorted', async () => {
