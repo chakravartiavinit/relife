@@ -264,7 +264,7 @@ Testing: one `parsers.test.ts` loops over `fixtures/*.{txt,json}` and compares a
 | Laptop activity | Chrome extension (MV3) posting to `/api/activity` with a bearer token (the same token lets its popup read and update Today through `/api/companion`: level, quests, routine checks, goal adds, quick log); worker polls the front Mac app with `lsappinfo` | Stretches of focused time, sorted by kind (built-in list, then AI once, then your pick). Episodes of shows and courses are read from JSON-LD, meta tags or the series link and logged to `library_episodes`. Uploads are clipped and batched so one bad page can't block the queue. |
 | Steps / sleep | Shortcuts: 23:55 "Find Health Samples" (steps); "Sleep Focus on/off" and "Alarm stopped" automations | Appended to the same inbox file. `/sleep` and `/wake` in Telegram as fallback. |
 | Share sheet | Shortcut: Extract Text from Image → inbox | Universal fallback for screenshots of orders/bills. |
-| Telegram | `grammY`, long polling | Responds **only** to `TELEGRAM_ALLOWED_CHAT_ID`. |
+| Telegram | `grammY`, long polling | Responds **only** in a private chat a person linked (or the owner's `TELEGRAM_ALLOWED_CHAT_ID`, a positive user id). Groups and channels are refused. |
 | Quick-commerce sessions | Playwright login + cookie reuse (optional, personal only) | Against ToS; flagged off by default, never in public build. Polling every few hours at most. |
 
 ---
@@ -402,8 +402,8 @@ The project was briefly called Savepoint, with its own crystal logo, in November
 
 ## 9. Security and privacy
 
-- Secrets in `.env` (gitignored from the first commit; `.env.example` committed). OAuth refresh tokens encrypted at rest with `ENCRYPTION_KEY` (AES-256-GCM, `node:crypto`).
-- Exchange keys are read-only; the Binance connector checks key permissions on first sync and refuses keys that can trade or withdraw.
+- Secrets in `.env` (gitignored from the first commit; `.env.example` committed). OAuth refresh tokens encrypted at rest with `ENCRYPTION_KEY` (AES-256-GCM, `node:crypto`, 16-byte tag; a connection's keys are bound to their person and connector as additional authenticated data, so a blob copied to another row does not open. Rows saved before that are read once and saved again bound).
+- Exchange keys are read-only; the Binance connector reads the key's permissions when it is saved and again at least daily, and refuses any key with a permission other than reading (trading, margin, futures, Portfolio Margin, FIX trading, withdrawals, transfers).
 - Web binds to `127.0.0.1`; remote access only through Tailscale. No ports exposed to the internet. `apps/web/src/proxy.ts` refuses
   any Host besides loopback, `*.ts.net` and `RELIFE_ALLOWED_HOSTS`, so a web page can't reach ReLife through DNS rebinding.
 - Sign-in (`RELIFE_MODE=self-host`, the default; `cloud` is a switch only, its emailed codes are not built): the Mac the server runs on is trusted on loopback (a loopback Host and no proxy headers, on a top-level page navigation only; Settings → Devices → "Require sign-in on this Mac" turns it off, and so does naming other hosts in `RELIFE_ALLOWED_HOSTS` or binding beyond loopback, `RELIFE_BIND`. Never put a tunnel or proxy in front that rewrites Host to localhost: every visitor would look like this Mac); every other device pairs once, by QR or code. No passwords. Shell access means ownership (`npm run signin` prints a one-time link and a terminal QR; set `RELIFE_PUBLIC_URL` when the address a phone must use is not the Tailscale name). A hosted cloud mode would add email sign-in codes and invites.
@@ -422,8 +422,8 @@ The project was briefly called Savepoint, with its own crystal logo, in November
   `telegram`, 10 minutes). The people on a server can read none of each other's rows except through `core/party.ts`, the one
   allow-listed reader behind Party mode. Removing a person deletes their `users` row and the database cascades.
 - The key that encrypts saved connector keys lives in `data/secret.key` at the repo root (or `RELIFE_SECRET_KEY`). If it is missing while saved keys exist, ReLife refuses to start with a clear error instead of creating a new key.
-- Telegram bot answers only chats a person linked (or the owner's legacy `TELEGRAM_ALLOWED_CHAT_ID`); an unlinked chat is told it is not linked to anyone.
-- LLM: account numbers and UPI handles masked in digests by default; parsing can run on a local model (`LLM_PARSE=local:...`). Read tools enforce user scope in code; no model-written SQL runs. New AI logs store operational metadata, not prompt or response excerpts. Providers still receive selected context.
+- Telegram bot answers only private chats a person linked (or the owner's legacy `TELEGRAM_ALLOWED_CHAT_ID`, which must be a positive user id); an unlinked chat is told it is not linked to anyone, and a group or channel is told the bot works in private chats only (the bot trusts a chat, not a sender, so a group would hand every member in). One `/ask` runs per chat at a time.
+- LLM: account, card and phone numbers and UPI handles masked by default, once, in `generate()` for every call; at most `LLM_DAILY_CALLS` (default 200) calls per person per 24 hours; links in model-written Telegram and push text are removed, and parsed orders are kept only when the page shows their total; parsing can run on a local model (`LLM_PARSE=local:...`). Read tools enforce user scope in code; no model-written SQL runs. New AI logs store operational metadata, not prompt or response excerpts. Providers still receive selected context.
 - Disk: FileVault on. Daily `pg_dump` to an encrypted folder.
 
 ---
