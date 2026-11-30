@@ -25,7 +25,7 @@ test('one person cannot read or change another on the same server', { skip: !ena
 
   const { sql, databaseUrl } = await import('@/db')
   assert.ok(new URL(databaseUrl).pathname.endsWith('_mock'), 'must run on the _mock database')
-  const { clearUserCache, getUser, setRequestTokenSource, userForToken } = await import('./user')
+  const { clearUserCache, getUser, setRequestHeaderSource, userForToken } = await import('./user')
   const { clearUsersCache, ownerUser } = await import('./multi-user')
   const { runAs } = await import('./context')
   const { createDevice, listDevices, revokeDevice, renameDevice } = await import('./auth/devices')
@@ -58,12 +58,14 @@ RRULE:FREQ=DAILY') returning id`
     await sql`delete from users where id = ${B.id}`
     await sql`delete from devices where id = ${a.device.id}`
     await sql`delete from pairings where meta->>'invitedBy' = ${A.id}`
-    resetKeys(); setRequestTokenSource(undefined); clearUserCache(); clearUsersCache()
+    resetKeys(); setRequestHeaderSource(undefined); clearUserCache(); clearUsersCache()
     await sql.end()
   })
   clearUserCache(); clearUsersCache()
   const bUser = (await userForToken(b.token))!
-  const asToken = (token: string | undefined) => setRequestTokenSource(async () => token)
+  const COOKIE = 'relife-mock' // the session cookie's name under RELIFE_MOCK=1
+  const asRequest = (h: Record<string, string>) => setRequestHeaderSource(async () => new Headers(h))
+  const asToken = (token: string | undefined) => asRequest(token ? { cookie: `${COOKIE}=${token}` } : {})
   const leaks = (value: unknown) => {
     const text = JSON.stringify(value)
     return aAll.filter((id) => text.includes(id))
@@ -80,6 +82,48 @@ RRULE:FREQ=DAILY') returning id`
     await assert.rejects(() => getUser(), /No signed-in user/)
     // Inside runAs the scope wins over everything.
     assert.equal(await runAs(bUser, async () => (await getUser()).id), B.id)
+  })
+
+  await t.test('a page or server action runs as the cookie’s person, whatever bearer rides along', async () => {
+    const aCompanion = await createDevice({ userId: A.id, kind: 'extension', name: 'A extension', scopes: ['companion'] })
+    const aIngest = await createDevice({ userId: A.id, kind: 'cli', name: 'A ingest', scopes: ['ingest'] })
+    try {
+      // B's session cookie plus A's low-scope token: this used to run as A (the owner), owner-only actions included.
+      for (const low of [aCompanion, aIngest]) {
+        asRequest({ cookie: `${COOKIE}=${b.token}`, authorization: `Bearer ${low.token}` })
+        assert.equal((await getUser()).id, B.id, `a ${low.device.scopes[0]} bearer does not replace the cookie`)
+        asRequest({ authorization: `Bearer ${low.token}` })
+        await assert.rejects(() => getUser(), /No signed-in user/, `a ${low.device.scopes[0]} bearer alone names no one`)
+      }
+      // A full bearer is a session of its own, the same one the API routes use.
+      asRequest({ cookie: `${COOKIE}=${b.token}`, authorization: `Bearer ${a.token}` })
+      assert.equal((await getUser()).id, A.id)
+      // A cookie that names no one is refused, not read as "the only person".
+      asRequest({ cookie: `${COOKIE}=rlf_b_gone` })
+      await assert.rejects(() => getUser(), /No signed-in user/)
+    } finally {
+      await sql`delete from devices where id in (${aCompanion.device.id}, ${aIngest.device.id})`
+      clearUserCache()
+    }
+  })
+
+  await t.test('the .env INGEST_TOKEN and ACTIVITY_TOKEN become the owner’s, never a member’s', async () => {
+    const { applySecrets } = await import('./secrets')
+    const { hashToken } = await import('./auth/tokens')
+    const tokens = { INGEST_TOKEN: `legacy-ingest-${randomBytes(12).toString('hex')}`, ACTIVITY_TOKEN: `legacy-activity-${randomBytes(12).toString('hex')}` }
+    const owned = async (value: string) => (await sql`select user_id from devices where token_hash = ${hashToken(value)}`).map((r) => r.user_id as string)
+    Object.assign(process.env, tokens)
+    try {
+      await applySecrets(B.id) // the member's keys load first, as after a restart
+      assert.deepEqual(await owned(tokens.INGEST_TOKEN), [], 'a member’s key load makes no device from the owner’s .env')
+      assert.deepEqual(await owned(tokens.ACTIVITY_TOKEN), [])
+      await applySecrets(A.id)
+      assert.deepEqual(await owned(tokens.INGEST_TOKEN), [A.id], 'the owner’s own load does')
+    } finally {
+      for (const k of Object.keys(tokens)) delete process.env[k]
+      await sql`delete from devices where meta->>'legacy' = 'true' and user_id in (${A.id}, ${B.id})`
+      resetKeys(); clearUserCache()
+    }
   })
 
   await t.test('the bearer token names the person on every API route', async () => {
@@ -309,8 +353,8 @@ RRULE:FREQ=DAILY') returning id`
       // Events: a request nobody has claimed reaches the owner’s streams only.
       const heard: Record<string, string[]> = { a: [], b: [] }
       const stops = await Promise.all([
-        subscribe({ userId: A.id, deviceId: a.device.id, send: (e) => heard.a.push(e.type) }),
-        subscribe({ userId: B.id, deviceId: b.device.id, send: (e) => heard.b.push(e.type) }),
+        subscribe({ userId: A.id, deviceId: a.device.id, full: true, send: (e) => heard.a.push(e.type) }),
+        subscribe({ userId: B.id, deviceId: b.device.id, full: true, send: (e) => heard.b.push(e.type) }),
       ])
       try {
         await publish({ userId: null, event: { type: 'pairing', id: req.id, status: 'pending' } as never })

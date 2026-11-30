@@ -50,7 +50,9 @@ export async function postAction(req: Request, o: Opts = {}) {
       } else {
         const q = parseQuickLog(act.text, a.user.baseCurrency)
         if (!q) return apiError(422, 'bad_request', 'Try “water 250”, “mood 4” or “spent 120 chai”', o)
-        message = await applyQuickLog(a.user, q)
+        // The reply says the day's total of a tracker, which a `companion` token (the extension) has no view of: it gets none.
+        const said = await applyQuickLog(a.user, q)
+        message = a.device.scopes.includes('full') ? said : 'Logged.'
       }
     } catch (e) {
       // setCheck and addGoalProgress throw when the routine isn't this user's or isn't a quantity routine.

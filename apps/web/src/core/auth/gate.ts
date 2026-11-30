@@ -74,6 +74,12 @@ export async function gate(req: NextRequest, deps: GateDeps = realDeps): Promise
     return found.ok ? NextResponse.next() : denied({ ok: false, reason: found.reason }, { legacy: LEGACY_BODY.has(pathname) })
   }
 
+  // A page or server action runs as its cookie's person and nothing else. An Authorization header here is not checked for
+  // scope, so it never reaches them (getUser() would take it over the cookie).
+  const forward = new Headers(req.headers)
+  const stripped = !api && forward.has('authorization')
+  if (stripped) forward.delete('authorization')
+
   const cookie = sessionCookieOf(req.headers)
   let reason: 'revoked' | 'expired' | undefined
   if (cookie) {
@@ -81,7 +87,7 @@ export async function gate(req: NextRequest, deps: GateDeps = realDeps): Promise
     if (found.ok && scopeAllows(found.device.scopes, 'full')) {
       // The cookie rides on every request a browser makes, so a write has to be from this site (cookieWriteAllowed).
       if (!cookieWriteAllowed(req.method, req.headers)) return apiError(403, 'forbidden', 'This request did not come from this site.', { legacy: LEGACY_BODY.has(pathname) })
-      const res = NextResponse.next()
+      const res = NextResponse.next(stripped ? { request: { headers: forward } } : undefined)
       // Stay signed in: re-set the cookie (a fresh Max-Age) whenever last_seen is refreshed.
       if (await deps.touchIfDue(found.device).catch(() => false)) {
         const c = sessionCookie(cookie, req.headers)
@@ -96,7 +102,7 @@ export async function gate(req: NextRequest, deps: GateDeps = realDeps): Promise
     const token = await deps.mintLoopbackDevice(host ?? '127.0.0.1', req.headers.get('user-agent') ?? '')
     const c = sessionCookie(token, req.headers)
     // Forward the new cookie to this very request too, so the page that is about to render already sees it.
-    const headers = new Headers(req.headers)
+    const headers = forward
     const old = (headers.get('cookie') ?? '').split(';').filter((p) => ![cookieName(false), cookieName(true)].includes(p.split('=')[0].trim())).join(';')
     headers.set('cookie', `${old ? old + '; ' : ''}${c.name}=${encodeURIComponent(token)}`)
     const res = NextResponse.next({ request: { headers } })

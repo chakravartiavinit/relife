@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import type { UserProfile } from '@/db/schema'
 import { hashToken } from './auth/tokens'
-import { tokenOf } from './auth/trust'
+import { scopeAllows, sessionCookieOf, tokenOf } from './auth/trust'
 import { scopedUser } from './context'
 import { clearUsersCache, listUsers, pickOwner } from './multi-user'
 
@@ -10,9 +10,11 @@ export type User = typeof schema.users.$inferSelect
 
 // "Who is signed in", for every one of the ~170 `getUser()` call sites. In order:
 //   1. `runAs(user, fn)` (core/context.ts): the worker's per-person jobs, the Telegram bot, scripts, OAuth and ingest routes.
-//   2. The request: the bearer token or session cookie of this request, looked up as a device, then its person.
-//      Memoised per token for 5 seconds, so a page is about one query.
-//   3. Neither: with exactly one person on the server, that person (scripts and a one-person install work as they always
+//   2. The request: the session cookie of this request, or its bearer token when that is a `full` device (a `companion` or
+//      `ingest` token opens only its own routes, which pass the person they authenticated; it never decides who a page or
+//      a server action runs as). Looked up as a device, then its person. Memoised per token for 5 seconds, so a page is
+//      about one query. A token that resolves to no one throws: it never falls through to "the only person".
+//   3. No token: with exactly one person on the server, that person (scripts and a one-person install work as they always
 //      did). With more than one it throws: it fails closed, never guessing who.
 // A function behind `'use cache'` must take `userId` as an argument and never call this (AGENTS.md).
 
@@ -37,19 +39,29 @@ async function withKeys(user: User, now = Date.now()): Promise<User> {
   return user
 }
 
-/** The token this request carries, or undefined outside a request (the worker, a script, a test). */
-async function requestToken(): Promise<string | undefined> {
+/** The headers of this request, or undefined outside a request (the worker, a script, a test). */
+async function requestHeaders(): Promise<{ get(name: string): string | null } | undefined> {
   try {
     const { headers } = await import('next/headers')
-    return tokenOf(await headers())?.token
+    return await headers()
   } catch {
     return undefined
   }
 }
 
 /** For tests: read request headers from here instead of Next's `headers()`. */
-let headerSource: (() => Promise<string | undefined>) | undefined
-export function setRequestTokenSource(fn: (() => Promise<string | undefined>) | undefined) { headerSource = fn }
+let headerSource: (() => Promise<{ get(name: string): string | null } | undefined>) | undefined
+export function setRequestHeaderSource(fn: typeof headerSource) { headerSource = fn }
+
+/** The token this request runs as: its bearer when that is a `full` device, else its session cookie. */
+async function requestToken(): Promise<string | undefined> {
+  const h = await (headerSource ?? requestHeaders)()
+  const t = h && tokenOf(h)
+  if (!h || !t) return undefined
+  if (t.via === 'cookie') return t.token
+  const found = await (await import('./auth/devices')).findByToken(t.token)
+  return found.ok && scopeAllows(found.device.scopes, 'full') ? t.token : sessionCookieOf(h)
+}
 
 /** The person behind a device token, or null (unknown, revoked, expired or disabled). Memoised for 5 seconds. */
 export async function userForToken(token: string, now = Date.now()): Promise<User | null> {
@@ -71,10 +83,11 @@ export async function userForToken(token: string, now = Date.now()): Promise<Use
 export async function getUser(): Promise<User> {
   const scoped = scopedUser()
   if (scoped) return scoped
-  const token = await (headerSource ? headerSource() : requestToken())
+  const token = await requestToken()
   if (token) {
     const u = await userForToken(token)
     if (u) return u
+    throw new Error('No signed-in user in this context') // a token that names no one is not "no token"
   }
   const users = await listUsers()
   if (users.length === 1) return withKeys(users[0])

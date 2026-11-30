@@ -132,8 +132,9 @@ export async function applySecrets(userId: string) {
   // The owner's own save may have changed a server key (an AI key): make it count at once in this process.
   if (mine) await applyInstanceSecrets()
   // Saved tokens are unreadable without the key: syncing now would delete the legacy device rows (and forget a
-  // revocation, so restoring the key would bring a revoked token back).
-  if (!problem) await syncLegacyOnce(userId)
+  // revocation, so restoring the key would bring a revoked token back). The .env tokens are the owner's: a member's
+  // keys load without them being theirs (envFor falls back to the owner's process.env for names no connector declares).
+  if (mine && !problem) await syncLegacyOnce(userId)
 }
 
 /** The server's keys, from the owner's connections: AI providers, the Telegram bot token and OAuth app credentials. */
