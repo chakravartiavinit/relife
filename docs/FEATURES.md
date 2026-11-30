@@ -94,7 +94,7 @@ about $0.001 to transcribe. At 30 exchanges a day: about $10 a month, or almost 
 
 - **Privacy.** `docs/SYSTEM_DESIGN.md` says only the configured LLM provider sees summaries. Fish Audio is a
   second cloud service: it hears the questions and reads the answers, which include health and money numbers.
-  `LLM_MASK` hides only account numbers and UPI handles. Voice must be off until the user adds a key, and the
+  `LLM_MASK` hides only account, card and phone numbers and UPI handles. Voice must be off until the user adds a key, and the
   Security and privacy section of `docs/SYSTEM_DESIGN.md` must name Fish Audio.
 - **Latency.** The LLM is the slow part (up to 6 tool steps, 120 s budget), not TTS. Expect 3–8 s for each
   answer until phase 4 adds streaming. Telegram users already see "typing".

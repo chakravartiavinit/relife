@@ -201,6 +201,7 @@ Compose reads `.env` for itself, and passes it on to the containers, so connecto
 | `RELIFE_TIMEZONE`, `RELIFE_BASE_CURRENCY`, `RELIFE_USER_NAME` | `Asia/Kolkata`, `INR`, `Me` | Used once, when the first user is created. |
 | `RELIFE_LOCAL_AI_MODEL` | `qwen3:4b-instruct` | The model the `ai` profile downloads. |
 | `LLM_DEFAULT` | empty | The model ReLife uses, `provider:model` (`local:qwen3:4b-instruct`, `anthropic:...`). |
+| `LLM_DAILY_CALLS` | `200` | Model calls one person may make in 24 hours. `0` removes the limit. |
 | `RELIFE_IMPORT_MAX_MB` | `2048` | The biggest ZIP (Apple Health, Google Takeout) You › Connections › Import a file accepts. It reaches `web` and `worker` through `.env`; restart them after changing it. |
 | `RELIFE_IMAGE` | `relife:local` | The name given to the image you build. |
 | `RELIFE_PG_PORT` | `5442` | The host port of Postgres (`127.0.0.1` only). |

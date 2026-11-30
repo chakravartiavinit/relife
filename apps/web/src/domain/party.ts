@@ -1,4 +1,5 @@
 import { PARTY_SHARE_KEYS, type PartyMemberView, type PartyShare } from '@relife/contract'
+import { esc } from '@/core/notify'
 import { addDays } from '@/core/time'
 
 // Party mode, pure rules: what one person lets the others see, and the weekly party quest. No database, no clock. The only
@@ -101,8 +102,8 @@ export function memberView(o: {
 export const joinOrder = <T extends { joined: string; id: string }>(rows: T[]) =>
   [...rows].sort((a, b) => a.joined.localeCompare(b.joined) || a.id.localeCompare(b.id))
 
-/** What a cheer says. A member who hides their name cheers as "Someone". */
-export const cheerText = (from: string | null, party: string) => `${from ?? 'Someone'} cheered you on in ${party}`
+/** What a cheer says, as Telegram HTML. A member who hides their name cheers as "Someone". The names are the members' own words: escaped. */
+export const cheerText = (from: string | null, party: string) => `${esc(from ?? 'Someone')} cheered you on in ${esc(party)}`
 
 /** One cheer a day per pair: the same ref the same day, so the outbox row is found, not doubled. */
 export const cheerRef = (fromUserId: string, toUserId: string, day: string) => `cheer:${fromUserId}:${toUserId}:${day}`

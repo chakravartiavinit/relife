@@ -83,22 +83,83 @@ function key() {
   return (cachedKey = k)
 }
 
-export function encrypt(values: Record<string, string>): Buffer {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', key(), iv)
+const IV = 12
+const TAG = 16
+
+/** `aad` binds the blob to what it belongs to (a connection row, see `rowAad`): a blob copied to another row fails the tag check. */
+export function encrypt(values: Record<string, string>, aad?: string): Buffer {
+  const iv = randomBytes(IV)
+  const c = createCipheriv('aes-256-gcm', key(), iv, { authTagLength: TAG })
+  if (aad) c.setAAD(Buffer.from(aad))
   const body = Buffer.concat([c.update(JSON.stringify(values), 'utf8'), c.final()])
   return Buffer.concat([iv, c.getAuthTag(), body])
 }
 
-export function decrypt(buf: Buffer): Record<string, string> {
-  const d = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12))
-  d.setAuthTag(buf.subarray(12, 28))
-  return JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8'))
+export function decrypt(buf: Buffer, aad?: string): Record<string, string> {
+  // A shorter blob has a short tag, which GCM would accept as a weaker check.
+  if (buf.length < IV + TAG) throw new Error('The saved keys are damaged.')
+  const d = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, IV), { authTagLength: TAG })
+  if (aad) d.setAAD(Buffer.from(aad))
+  d.setAuthTag(buf.subarray(IV, IV + TAG))
+  return JSON.parse(Buffer.concat([d.update(buf.subarray(IV + TAG)), d.final()]).toString('utf8'))
 }
 
-function stored(row: { secretsEncrypted: Buffer | null }) {
-  if (!row.secretsEncrypted) return {}
-  try { return decrypt(row.secretsEncrypted) } catch { return {} } // wrong key: treat as not saved
+/** What a connection's saved keys are bound to: its person and connector. */
+export const rowAad = (row: { userId: string; connectorId: string }) => `${row.userId}:${row.connectorId}`
+
+/**
+ * A connection's saved keys. Rows saved before they were bound to their row have no AAD: they still open, and `legacy`
+ * says so, so `applySecrets` saves them again bound. A blob copied from another row opens as neither.
+ */
+export function decryptRow(row: { userId: string; connectorId: string; secretsEncrypted: Buffer }): { values: Record<string, string>; legacy: boolean } {
+  try { return { values: decrypt(row.secretsEncrypted, rowAad(row)), legacy: false } } catch (e) {
+    try { return { values: decrypt(row.secretsEncrypted), legacy: true } } catch { throw e }
+  }
+}
+
+const unreadable = new Set<string>()
+
+/**
+ * What a connection row holds, or nothing when it can't be opened (the key changed, the data is damaged, or it was
+ * saved bound to its row by a newer version than this build). Never throws, so the app keeps running; it says so in the
+ * log, once per row, because "not saved" otherwise hides why every connector looks disconnected.
+ */
+export function openRow(row: { id?: string; userId: string; connectorId: string; secretsEncrypted: Buffer | null }): { values: Record<string, string>; legacy: boolean } {
+  if (!row.secretsEncrypted) return { values: {}, legacy: false }
+  try { return decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted }) } catch {
+    const id = row.id ?? `${row.userId}:${row.connectorId}`
+    if (!unreadable.has(id)) {
+      unreadable.add(id)
+      console.warn(`[secrets] the saved keys for ${row.connectorId} can't be opened, so it reads as not saved. Is RELIFE_SECRET_KEY (or data/secret.key) the one they were saved with? Keys saved by a newer version also can't be opened by an older one: enter them again, or restore the backup taken before the upgrade.`)
+    }
+    return { values: {}, legacy: false }
+  }
+}
+
+const stored = (row: Parameters<typeof openRow>[0]) => openRow(row).values
+
+/** Save an unbound row again with its AAD, unless it changed meanwhile. A failure only leaves it as it was. */
+async function bindRow(row: typeof schema.connections.$inferSelect, values: Record<string, string>) {
+  if (!row.secretsEncrypted) return
+  await db.update(schema.connections).set({ secretsEncrypted: encrypt(values, rowAad(row)), updatedAt: sql`${schema.connections.updatedAt}` })
+    .where(and(eq(schema.connections.id, row.id), eq(schema.connections.secretsEncrypted, row.secretsEncrypted))).catch(() => {})
+}
+
+/**
+ * Binds every saved row that is not bound to its person and connector yet, once at worker start, so rows do not wait for
+ * their owner to open them (and the no-AAD fall-back in `decryptRow` can go in a later release). Idempotent: bound rows are
+ * left alone, unreadable ones stay as they are, and a row that changed meanwhile is skipped. Returns how many it bound.
+ */
+export async function bindSavedRows(): Promise<number> {
+  if (await keyProblem()) return 0
+  let bound = 0
+  for (const row of await db.select().from(schema.connections).where(isNotNull(schema.connections.secretsEncrypted))) {
+    const opened = openRow(row)
+    if (!opened.legacy) continue
+    await bindRow(row, opened.values)
+    bound++
+  }
+  return bound
 }
 
 /**
@@ -121,7 +182,9 @@ export async function applySecrets(userId: string) {
   for (const row of rows) {
     const spec = integration(row.connectorId)
     if (!spec) continue
-    const saved = stored(row)
+    const opened = openRow(row)
+    const saved = opened.values
+    if (opened.legacy) await bindRow(row, saved)
     for (const k of new Set([...spec.required, ...spec.fields.map((f) => f.env)])) {
       if (isInstanceKey(k)) continue
       const v = saved[k] || (mine ? FROM_ENV[k] : undefined)
@@ -215,7 +278,7 @@ function cleanField(id: string, f: SetupField, raw: unknown): { v?: string; erro
   if (!v) return {}
   if (v.length > 500 || /[\r\n]/.test(v)) return { error: `${f.label} doesn’t look right.` }
   if (f.env === 'LLM_DEFAULT' && !v.includes(':')) v = `${id}:${v}`
-  if (f.env === 'TELEGRAM_ALLOWED_CHAT_ID' && !/^-?\d+$/.test(v)) return { error: 'Chat ID is a number, like 123456789.' }
+  if (f.env === 'TELEGRAM_ALLOWED_CHAT_ID' && !/^\d+$/.test(v)) return { error: 'Chat ID is a positive number, like 123456789. Group chats are not supported: message the bot directly.' }
   return { v }
 }
 
@@ -269,7 +332,7 @@ export async function connect(userId: string, id: string, input: Record<string, 
 
     const patch = {
       enabled: true, status: 'never' as const, failures: 0, lastError: null,
-      secretsEncrypted: Object.keys(values).length ? encrypt(values) : null,
+      secretsEncrypted: Object.keys(values).length ? encrypt(values, rowAad({ userId, connectorId: id })) : null,
     }
     await tx.insert(schema.connections).values({ userId, connectorId: id, ...patch })
       .onConflictDoUpdate({ target: [schema.connections.userId, schema.connections.connectorId], set: { ...patch, updatedAt: new Date() } })
@@ -316,7 +379,7 @@ export async function saveOAuthTokens(userId: string, id: string, tokens: OAuthT
       )).for('update')
     if (!row) throw new Error('Connect it first.')
     const values = { ...stored(row), [OAUTH_KEY]: JSON.stringify(tokens) }
-    await tx.update(schema.connections).set({ secretsEncrypted: encrypt(values), updatedAt: new Date() }).where(eq(schema.connections.id, row.id))
+    await tx.update(schema.connections).set({ secretsEncrypted: encrypt(values, rowAad(row)), updatedAt: new Date() }).where(eq(schema.connections.id, row.id))
   })
 }
 

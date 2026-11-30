@@ -36,6 +36,7 @@ async function main() {
   // Jobs were once one set for the one person: they become the owner's (`<id>@<owner>`), keeping when each last ran.
   await adoptJobIds(owner.id, JOBS.filter((j) => j.scope === 'instance').map((j) => j.id))
   await adoptLegacyChat(owner) // the typed-in Telegram chat id becomes the owner's linked chat, once
+  await (await import('@/core/secrets')).bindSavedRows().catch((e) => console.error('[secrets] binding saved keys failed:', e instanceof Error ? e.message : e)) // saved keys are tied to their row
 
   // Say once what is off, so a missing connection never looks like a bug. Connect things on /connectors.
   if (!env('TELEGRAM_BOT_TOKEN')) console.log('[worker] Telegram not connected')
