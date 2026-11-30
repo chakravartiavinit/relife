@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.relife.android.R
 import com.relife.android.Confirm
+import com.relife.android.pair.confirmCopy
 import com.relife.android.UiState
 import com.relife.android.health.HcStatus
 import com.relife.android.health.HealthAccess
@@ -219,11 +220,12 @@ private fun Problem(message: String, actions: Actions) {
 
 @Composable
 private fun Insecure(confirm: Confirm, actions: Actions) {
+    val copy = confirmCopy(confirm.server, LocalAppName.current)
     AlertDialog(
         onDismissRequest = { actions.dismissConfirm() },
-        title = { Text("Not encrypted") },
-        text = { Text("${confirm.server.substringAfter("://")} doesn't use HTTPS, so what you send could be read by others on this network. Only continue on a network you trust.") },
-        confirmButton = { TextButton({ actions.confirm() }) { Text("Continue anyway") } },
+        title = { Text(copy.title) },
+        text = { Text(copy.text) },
+        confirmButton = { TextButton({ actions.confirm() }) { Text(copy.button) } },
         dismissButton = { TextButton({ actions.dismissConfirm() }) { Text("Cancel") } },
     )
 }

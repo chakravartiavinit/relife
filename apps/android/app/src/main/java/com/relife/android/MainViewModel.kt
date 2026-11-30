@@ -28,7 +28,7 @@ import java.io.IOException
 import java.net.URI
 import java.time.Instant
 
-/** A server address that is plain `http://`, waiting for the person to say it is OK. */
+/** A server address waiting for the person to say it is OK: a scanned code (any scheme), or a typed plain `http://` one. */
 sealed interface Confirm {
     val server: String
     data class Scan(val link: PairLink) : Confirm { override val server get() = link.server }
@@ -91,7 +91,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scanned(text: String) {
         val link = PairLink.parse(text)
             ?: return fail(if (PairLink.isPlainPublicHttp(text)) NOT_ENCRYPTED else "That isn't a pairing code. Scan the one on the \"Use on your phone\" page.")
-        if (link.encrypted) redeem(link) else _ui.update { it.copy(confirm = Confirm.Scan(link)) }
+        // Always ask first: anyone can show a code, and pairing sends health data to its host from then on.
+        _ui.update { it.copy(confirm = Confirm.Scan(link)) }
     }
 
     fun typed(address: String) {
