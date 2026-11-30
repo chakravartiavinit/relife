@@ -83,22 +83,50 @@ function key() {
   return (cachedKey = k)
 }
 
-export function encrypt(values: Record<string, string>): Buffer {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', key(), iv)
+const IV = 12
+const TAG = 16
+
+/** `aad` binds the blob to what it belongs to (a connection row, see `rowAad`): a blob copied to another row fails the tag check. */
+export function encrypt(values: Record<string, string>, aad?: string): Buffer {
+  const iv = randomBytes(IV)
+  const c = createCipheriv('aes-256-gcm', key(), iv, { authTagLength: TAG })
+  if (aad) c.setAAD(Buffer.from(aad))
   const body = Buffer.concat([c.update(JSON.stringify(values), 'utf8'), c.final()])
   return Buffer.concat([iv, c.getAuthTag(), body])
 }
 
-export function decrypt(buf: Buffer): Record<string, string> {
-  const d = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12))
-  d.setAuthTag(buf.subarray(12, 28))
-  return JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8'))
+export function decrypt(buf: Buffer, aad?: string): Record<string, string> {
+  // A shorter blob has a short tag, which GCM would accept as a weaker check.
+  if (buf.length < IV + TAG) throw new Error('The saved keys are damaged.')
+  const d = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, IV), { authTagLength: TAG })
+  if (aad) d.setAAD(Buffer.from(aad))
+  d.setAuthTag(buf.subarray(IV, IV + TAG))
+  return JSON.parse(Buffer.concat([d.update(buf.subarray(IV + TAG)), d.final()]).toString('utf8'))
 }
 
-function stored(row: { secretsEncrypted: Buffer | null }) {
+/** What a connection's saved keys are bound to: its person and connector. */
+export const rowAad = (row: { userId: string; connectorId: string }) => `${row.userId}:${row.connectorId}`
+
+/**
+ * A connection's saved keys. Rows saved before they were bound to their row have no AAD: they still open, and `legacy`
+ * says so, so `applySecrets` saves them again bound. A blob copied from another row opens as neither.
+ */
+export function decryptRow(row: { userId: string; connectorId: string; secretsEncrypted: Buffer }): { values: Record<string, string>; legacy: boolean } {
+  try { return { values: decrypt(row.secretsEncrypted, rowAad(row)), legacy: false } } catch (e) {
+    try { return { values: decrypt(row.secretsEncrypted), legacy: true } } catch { throw e }
+  }
+}
+
+function stored(row: { userId: string; connectorId: string; secretsEncrypted: Buffer | null }) {
   if (!row.secretsEncrypted) return {}
-  try { return decrypt(row.secretsEncrypted) } catch { return {} } // wrong key: treat as not saved
+  try { return decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted }).values } catch { return {} } // wrong key: treat as not saved
+}
+
+/** Save an unbound row again with its AAD, unless it changed meanwhile. A failure only leaves it as it was. */
+async function bindRow(row: typeof schema.connections.$inferSelect, values: Record<string, string>) {
+  if (!row.secretsEncrypted) return
+  await db.update(schema.connections).set({ secretsEncrypted: encrypt(values, rowAad(row)), updatedAt: sql`${schema.connections.updatedAt}` })
+    .where(and(eq(schema.connections.id, row.id), eq(schema.connections.secretsEncrypted, row.secretsEncrypted))).catch(() => {})
 }
 
 /**
@@ -121,7 +149,14 @@ export async function applySecrets(userId: string) {
   for (const row of rows) {
     const spec = integration(row.connectorId)
     if (!spec) continue
-    const saved = stored(row)
+    let saved: Record<string, string> = {}
+    if (row.secretsEncrypted) {
+      try {
+        const opened = decryptRow({ ...row, secretsEncrypted: row.secretsEncrypted })
+        saved = opened.values
+        if (opened.legacy) await bindRow(row, saved)
+      } catch { /* wrong key: treat as not saved */ }
+    }
     for (const k of new Set([...spec.required, ...spec.fields.map((f) => f.env)])) {
       if (isInstanceKey(k)) continue
       const v = saved[k] || (mine ? FROM_ENV[k] : undefined)
@@ -212,7 +247,7 @@ function cleanField(id: string, f: SetupField, raw: unknown): { v?: string; erro
   if (!v) return {}
   if (v.length > 500 || /[\r\n]/.test(v)) return { error: `${f.label} doesn’t look right.` }
   if (f.env === 'LLM_DEFAULT' && !v.includes(':')) v = `${id}:${v}`
-  if (f.env === 'TELEGRAM_ALLOWED_CHAT_ID' && !/^-?\d+$/.test(v)) return { error: 'Chat ID is a number, like 123456789.' }
+  if (f.env === 'TELEGRAM_ALLOWED_CHAT_ID' && !/^\d+$/.test(v)) return { error: 'Chat ID is a positive number, like 123456789. Group chats are not supported: message the bot directly.' }
   return { v }
 }
 
@@ -266,7 +301,7 @@ export async function connect(userId: string, id: string, input: Record<string, 
 
     const patch = {
       enabled: true, status: 'never' as const, failures: 0, lastError: null,
-      secretsEncrypted: Object.keys(values).length ? encrypt(values) : null,
+      secretsEncrypted: Object.keys(values).length ? encrypt(values, rowAad({ userId, connectorId: id })) : null,
     }
     await tx.insert(schema.connections).values({ userId, connectorId: id, ...patch })
       .onConflictDoUpdate({ target: [schema.connections.userId, schema.connections.connectorId], set: { ...patch, updatedAt: new Date() } })
@@ -313,7 +348,7 @@ export async function saveOAuthTokens(userId: string, id: string, tokens: OAuthT
       )).for('update')
     if (!row) throw new Error('Connect it first.')
     const values = { ...stored(row), [OAUTH_KEY]: JSON.stringify(tokens) }
-    await tx.update(schema.connections).set({ secretsEncrypted: encrypt(values), updatedAt: new Date() }).where(eq(schema.connections.id, row.id))
+    await tx.update(schema.connections).set({ secretsEncrypted: encrypt(values, rowAad(row)), updatedAt: new Date() }).where(eq(schema.connections.id, row.id))
   })
 }
 

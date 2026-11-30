@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isMock, sql } from '@/db'
 import { backupDir, dataDir } from '../paths'
-import { decrypt } from '../secrets'
+import { decryptRow } from '../secrets'
 import { BACKUP_FORMAT, BACKUP_VERSION, backupNow, type BackupManifest } from './backup'
 import { decryptFile, isEncrypted } from './crypto'
 import { DEMO_MESSAGE, isDemo } from '../demo'
@@ -154,9 +154,9 @@ export async function restoreBackup(file: string, o: RestoreOptions = {}): Promi
     if (existsSync(join(dir, 'data', 'library'))) await cp(join(dir, 'data', 'library'), dataDir('library'), { recursive: true, force: true })
 
     // 7. Do the saved keys open?
-    const saved = await sql`select connector_id, secrets_encrypted from connections where secrets_encrypted is not null`
+    const saved = await sql`select user_id, connector_id, secrets_encrypted from connections where secrets_encrypted is not null`
     let readable = 0
-    for (const r of saved) { try { decrypt(r.secrets_encrypted as Buffer); readable++ } catch { /* unreadable */ } }
+    for (const r of saved) { try { decryptRow({ userId: r.user_id as string, connectorId: r.connector_id as string, secretsEncrypted: r.secrets_encrypted as Buffer }); readable++ } catch { /* unreadable */ } }
     return { readable, total: saved.length, safety, replacedKey, manifest }
   } finally {
     await rm(work, { recursive: true, force: true })
