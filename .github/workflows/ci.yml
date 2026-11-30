@@ -125,7 +125,10 @@ jobs:
       # The backup round trip needs pg_dump and pg_restore at the server's major version (16, like the Docker image):
       # the runner's newer default pg_dump writes `SET transaction_timeout`, which a 16 server refuses on restore.
       - name: PostgreSQL 16 client tools (pg_dump, pg_restore)
+        # Ubuntu's own archive has only its default major version, so add the PostgreSQL apt repository (as the Dockerfile does).
         run: |
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
           echo "RELIFE_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
           /usr/lib/postgresql/16/bin/pg_dump --version | grep -q ' 16\.' || { echo "::error::pg_dump is not version 16"; exit 1; }
