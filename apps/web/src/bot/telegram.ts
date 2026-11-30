@@ -14,6 +14,7 @@ import { formatTime } from '@/core/time'
 import { getUser } from '@/core/user'
 import { runAs } from '@/core/context'
 import { anyoneLinked, redeemLinkCode, userForChat } from '@/core/telegram-link'
+import { stripLinks } from '@/domain/links'
 import { aiEnabled } from '@/ai/models'
 import { askData } from '@/ai/ask'
 import { goalStep, helpView, questsView, reminderAnswered, reminderMessage, statusView, todayView, unpackOcc } from './messages'
@@ -144,7 +145,7 @@ export function createBot(token: string, options?: ConstructorParameters<typeof 
         await ctx.replyWithChatAction('typing')
         // The question and the answer land in the same thread the app's Coach page shows.
         const r = await askData(q, { channel: 'telegram' })
-        await reply(ctx, r.error ? `⚠️ ${esc(clip(r.error))}` : `💬 ${esc(clip(r.answer))}`, openInReLife('/coach', 'See the conversation'), replyTo)
+        await reply(ctx, r.error ? `⚠️ ${esc(clip(r.error))}` : `💬 ${esc(clip(stripLinks(r.answer)))}`, openInReLife('/coach', 'See the conversation'), replyTo)
       } catch (e) {
         console.error('[bot] ask failed:', e instanceof Error ? e.message : e)
         await reply(ctx, '⚠️ Could not answer that right now.', undefined, replyTo).catch(() => {})

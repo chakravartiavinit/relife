@@ -5,6 +5,7 @@ import { addInsight } from '@/core/insights'
 import { esc } from '@/core/notify'
 import { notify } from '@/core/outbox'
 import { head } from '@/bot/ui'
+import { stripLinks } from '@/domain/links'
 import { localDate } from '@/core/time'
 import type { User } from '@/core/user'
 import { aiEnabled, model } from '../models'
@@ -42,8 +43,9 @@ const ICON = { health: '💪', mind: '🧠', skills: '🛠', wealth: '💰', hob
 
 /** The morning message: one numbered line per nudge, the reason under it. */
 export function nudgeText(nudges: { title: string; why: string; category: keyof typeof ICON }[]) {
+  const safe = (s: string) => esc(stripLinks(s)) // model-written: no links
   return [
     head('☀️', 'Good morning', nudges.length === 1 ? 'One thing for today' : `${nudges.length} things for today`),
-    ...nudges.map((n) => `\n${ICON[n.category]} <b>${esc(n.title)}</b>\n└ <i>${esc(n.why)}</i>`),
+    ...nudges.map((n) => `\n${ICON[n.category]} <b>${safe(n.title)}</b>\n└ <i>${safe(n.why)}</i>`),
   ].join('\n')
 }

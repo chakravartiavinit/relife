@@ -6,6 +6,7 @@ import { addInsight } from '@/core/insights'
 import { esc } from '@/core/notify'
 import { notify } from '@/core/outbox'
 import { fold, head } from '@/bot/ui'
+import { stripLinks } from '@/domain/links'
 import { localDate } from '@/core/time'
 import { validateRRule } from '@/domain/recurrence'
 import type { User } from '@/core/user'
@@ -191,16 +192,17 @@ const AREA_EMOJI: Record<string, string> = { health: '❤️', mind: '🧠', ski
  * what approving adds, and the numbers behind each point folded until tapped.
  */
 export function reviewText(r: ReviewContent & { title: string; actions: { name: string }[] }) {
+  const safe = (s: string) => esc(stripLinks(s)) // model-written: no links
   // The section says win or watch; the emoji says which part of life it's about.
-  const line = (p: ReviewPoint) => `${AREA_EMOJI[p.area] ?? '•'} ${esc(p.headline)}`
-  const details = [...r.wins, ...r.watch].map((p) => `• <b>${esc(p.headline)}</b>: ${esc(p.detail)}`).join('\n')
+  const line = (p: ReviewPoint) => `${AREA_EMOJI[p.area] ?? '•'} ${safe(p.headline)}`
+  const details = [...r.wins, ...r.watch].map((p) => `• <b>${safe(p.headline)}</b>: ${safe(p.detail)}`).join('\n')
   return [
-    head('🗓', r.title, 'Your week in review'),
+    head('🗓', stripLinks(r.title), 'Your week in review'),
     r.wins.length ? `\n<b>🏆 Wins</b>\n${r.wins.map(line).join('\n')}` : '',
     r.watch.length ? `\n<b>👀 Watch</b>\n${r.watch.map(line).join('\n')}` : '',
-    r.focus ? `\n<b>🎯 Next week</b>\n<blockquote><b>${esc(r.focus)}</b>\n${esc(r.plan)}</blockquote>` : '',
-    r.goals?.length ? `\n<b>🎯 Goals</b>\n${r.goals.map((g) => `• <b>${esc(g.title)}</b>: ${esc(g.lines.find((l) => !l.startsWith('Actions:') && !l.startsWith('Actions and')) ?? '')}\n<i>${esc(g.prompt)}</i>`).join('\n')}\nDecide in ${brand.name} → Plan → Review.` : '',
-    r.actions.length ? `➕ <b>Approve to add:</b> ${r.actions.map((a) => esc(a.name)).join(', ')}` : '',
+    r.focus ? `\n<b>🎯 Next week</b>\n<blockquote><b>${safe(r.focus)}</b>\n${safe(r.plan)}</blockquote>` : '',
+    r.goals?.length ? `\n<b>🎯 Goals</b>\n${r.goals.map((g) => `• <b>${safe(g.title)}</b>: ${safe(g.lines.find((l) => !l.startsWith('Actions:') && !l.startsWith('Actions and')) ?? '')}\n<i>${safe(g.prompt)}</i>`).join('\n')}\nDecide in ${brand.name} → Plan → Review.` : '',
+    r.actions.length ? `➕ <b>Approve to add:</b> ${r.actions.map((a) => safe(a.name)).join(', ')}` : '',
     details ? `\n${fold(`📊 <b>The numbers</b>\n${details}`)}` : '',
   ].filter(Boolean).join('\n')
 }
