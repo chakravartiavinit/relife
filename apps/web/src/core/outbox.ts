@@ -34,11 +34,15 @@ const pushPayload = (row: Row, text: string, buttons: Button[][] | undefined, re
 export async function notify(user: User, category: NotifyCategory, msg: { text: string; buttons?: Button[][]; ref?: string; once?: boolean }): Promise<boolean> {
   // With no channel at all there's nowhere to send it; queuing would only flood the chat once one is connected.
   if (!(await availableChannels(user)).length) return false
+  // One clock for the row and the flush: the column default is the database's now() in microseconds, and a JS Date has
+  // only milliseconds, so the flush right after would often see the new row as not due yet and leave it for the next
+  // minute tick.
+  const now = new Date()
   await db.insert(schema.notifications).values({
     userId: user.id, category, text: msg.text, buttons: msg.buttons ?? null,
-    ref: msg.once ? `once:${msg.ref ?? ''}` : msg.ref ?? null,
+    ref: msg.once ? `once:${msg.ref ?? ''}` : msg.ref ?? null, sendAfter: now,
   })
-  await flushOutbox(user)
+  await flushOutbox(user, now)
   return true
 }
 

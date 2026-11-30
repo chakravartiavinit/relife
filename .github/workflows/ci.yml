@@ -122,9 +122,13 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: cp .env.example .env
-      # The backup round trip needs pg_dump and pg_restore; without them it reports "skipped", which the gate fails.
-      - name: PostgreSQL client tools (pg_dump, pg_restore)
-        run: command -v pg_dump || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+      # The backup round trip needs pg_dump and pg_restore at the server's major version (16, like the Docker image):
+      # the runner's newer default pg_dump writes `SET transaction_timeout`, which a 16 server refuses on restore.
+      - name: PostgreSQL 16 client tools (pg_dump, pg_restore)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+          echo "RELIFE_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+          /usr/lib/postgresql/16/bin/pg_dump --version | grep -q ' 16\.' || { echo "::error::pg_dump is not version 16"; exit 1; }
       - name: Create relife_mock, push the schema and seed it (fixed seed)
         run: npm run mock:seed -- 42
       # --no-skips: an integration test that skips (a flag left out of test:integration, a missing tool) fails the job.
