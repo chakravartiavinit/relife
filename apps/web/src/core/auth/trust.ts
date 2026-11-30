@@ -115,6 +115,19 @@ function proxyOnly(env: Env) {
   return bindIsLoopback(env) || (env.RELIFE_CONTAINER === '1' && LOOPBACK_BIND.test(env.RELIFE_LISTEN?.trim().toLowerCase() ?? ''))
 }
 
+let cloudProxyWarned = false
+/**
+ * Cloud mode names no proxy, so without RELIFE_TRUST_PROXY=1 every visitor shares one rate-limit bucket per host name and
+ * the approve card shows no address. Say so once, at the first request after the server starts (there is no startup hook).
+ * Returns whether it warned, for tests.
+ */
+export function warnCloudProxy(env: Env = process.env, log: (m: string) => void = console.warn) {
+  if (cloudProxyWarned || (env.RELIFE_MODE ?? '').trim().toLowerCase() !== 'cloud' || env.RELIFE_TRUST_PROXY === '1') return false
+  cloudProxyWarned = true
+  log('[auth] RELIFE_MODE=cloud without RELIFE_TRUST_PROXY=1: X-Forwarded-For is ignored, so pairing rate limits count every visitor together. Set RELIFE_TRUST_PROXY=1 only when a proxy you run is the only way in.')
+  return true
+}
+
 /**
  * A known proxy puts the real address in X-Forwarded-For: Tailscale (`*.ts.net`) when the server is loopback-only, any
  * host with RELIFE_TRUST_PROXY=1. The client can write that header too and the proxy adds to it, so the address is the

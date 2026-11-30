@@ -166,7 +166,9 @@ async function syncLegacyOnce(userId: string) {
   const get = (k: string) => envFor(userId, k)
   const fingerprint = `${userId}|${get('ACTIVITY_TOKEN') ?? ''}|${get('INGEST_TOKEN') ?? ''}`
   if (legacySeen.get(userId) === fingerprint) return
-  await (await import('./auth/devices')).syncLegacyTokens(userId, get)
+  const devices = await import('./auth/devices')
+  await devices.reclaimLegacyTokens(userId, get) // rows a member made before only the owner's keys synced
+  await devices.syncLegacyTokens(userId, get)
   legacySeen.set(userId, fingerprint)
 }
 

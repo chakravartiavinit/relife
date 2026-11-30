@@ -87,13 +87,18 @@ RRULE:FREQ=DAILY') returning id`
   await t.test('a page or server action runs as the cookie’s person, whatever bearer rides along', async () => {
     const aCompanion = await createDevice({ userId: A.id, kind: 'extension', name: 'A extension', scopes: ['companion'] })
     const aIngest = await createDevice({ userId: A.id, kind: 'cli', name: 'A ingest', scopes: ['ingest'] })
+    const oneNamed = (u: typeof A) => { (globalThis as { __relifeUsersList?: unknown }).__relifeUsersList = { until: Date.now() + 60_000, users: Promise.resolve([u]) } }
     try {
-      // B's session cookie plus A's low-scope token: this used to run as A (the owner), owner-only actions included.
+      // B's session cookie plus A's low-scope token: this used to run as A (the owner), owner-only actions included. A low
+      // bearer is not "no token" either: it never falls back to the cookie (authenticate() would have taken the bearer, so
+      // the two must not disagree) or to the only person.
       for (const low of [aCompanion, aIngest]) {
         asRequest({ cookie: `${COOKIE}=${b.token}`, authorization: `Bearer ${low.token}` })
-        assert.equal((await getUser()).id, B.id, `a ${low.device.scopes[0]} bearer does not replace the cookie`)
+        await assert.rejects(() => getUser(), /No signed-in user/, `a ${low.device.scopes[0]} bearer is not the cookie’s person`)
         asRequest({ authorization: `Bearer ${low.token}` })
         await assert.rejects(() => getUser(), /No signed-in user/, `a ${low.device.scopes[0]} bearer alone names no one`)
+        oneNamed(A) // a one-person server: "the only person" must not stand in for a low-scope bearer
+        try { await assert.rejects(() => getUser(), /No signed-in user/, `a ${low.device.scopes[0]} bearer on a one-person server`) } finally { clearUsersCache() }
       }
       // A full bearer is a session of its own, the same one the API routes use.
       asRequest({ cookie: `${COOKIE}=${b.token}`, authorization: `Bearer ${a.token}` })
@@ -102,9 +107,50 @@ RRULE:FREQ=DAILY') returning id`
       asRequest({ cookie: `${COOKIE}=rlf_b_gone` })
       await assert.rejects(() => getUser(), /No signed-in user/)
     } finally {
+      clearUsersCache()
       await sql`delete from devices where id in (${aCompanion.device.id}, ${aIngest.device.id})`
       clearUserCache()
     }
+  })
+
+  await t.test('the routes that take a companion or ingest bearer keep working with getUser() refusing that bearer', async () => {
+    const { getToday, postAction } = await import('./v1/today')
+    const { postActivity, getActivity } = await import('./v1/activity')
+    const { postHealth } = await import('./v1/health')
+    const { GET: getMe } = await import('@/app/api/v1/me/route')
+    const { POST: postIngest } = await import('@/app/api/ingest/route')
+    const comp = await createDevice({ userId: B.id, kind: 'extension', name: 'B extension', scopes: ['companion'] })
+    const ing = await createDevice({ userId: B.id, kind: 'phone', name: 'B phone', scopes: ['ingest'] })
+    const call = async (token: string, fn: (req: Request) => Promise<Response>, path: string, body?: unknown) => {
+      asRequest({ authorization: `Bearer ${token}` }) // what next/headers() would show the handler: getUser() sees this bearer
+      const req = new Request(`http://127.0.0.1:3030${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+      const res = await fn(req)
+      assert.equal(res.status, 200, `${path}: ${res.status} ${await res.clone().text()}`)
+      return res
+    }
+    const start = new Date(Date.now() - 120_000).toISOString(); const end = new Date(Date.now() - 60_000).toISOString()
+    try {
+      await call(comp.token, getToday, '/api/v1/today')
+      await call(comp.token, (r) => postAction(r), '/api/v1/today/actions', { action: 'log', text: 'water 250' })
+      await call(comp.token, (r) => postActivity(r), '/api/v1/activity', { segments: [{ id: `seg-${randomBytes(4).toString('hex')}`, source: 'browser', domain: 'example.org', path: '/', title: 'Example', start, end }], courses: [], rules: [] })
+      await call(comp.token, (r) => getActivity(r), '/api/v1/activity?domain=example.org')
+      await call(comp.token, getMe, '/api/v1/me')
+      await call(ing.token, postHealth, '/api/v1/health', { source: 'health-connect', days: [{ date: '2026-01-02', steps: 1234, exercise: [] }] })
+      await call(ing.token, postIngest, '/api/ingest', ['steps 2026-01-02 4321'])
+    } finally {
+      await sql`delete from devices where id in (${comp.device.id}, ${ing.device.id})`
+      clearUserCache()
+    }
+  })
+
+  await t.test('the demo ignores a session cookie it does not know (one from a mock dev server on another port)', async () => {
+    const oneNamed = (u: typeof A) => { (globalThis as { __relifeUsersList?: unknown }).__relifeUsersList = { until: Date.now() + 60_000, users: Promise.resolve([u]) } }
+    asRequest({ cookie: `${COOKIE}=rlf_b_from-another-port` })
+    oneNamed(A)
+    process.env.RELIFE_DEMO = '1'
+    try { assert.equal((await getUser()).id, A.id) } finally { delete process.env.RELIFE_DEMO; clearUsersCache() }
+    oneNamed(A)
+    try { await assert.rejects(() => getUser(), /No signed-in user/, 'outside the demo the same cookie is refused') } finally { clearUsersCache() }
   })
 
   await t.test('the .env INGEST_TOKEN and ACTIVITY_TOKEN become the owner’s, never a member’s', async () => {
@@ -122,6 +168,46 @@ RRULE:FREQ=DAILY') returning id`
     } finally {
       for (const k of Object.keys(tokens)) delete process.env[k]
       await sql`delete from devices where meta->>'legacy' = 'true' and user_id in (${A.id}, ${B.id})`
+      resetKeys(); clearUserCache()
+    }
+  })
+
+  await t.test('AUTHZ-2 on a server it already hit: a legacy row a member made first moves to the owner, retired ones are deleted', async () => {
+    const { applySecrets } = await import('./secrets')
+    const { hashToken } = await import('./auth/tokens')
+    const { findByToken } = await import('./auth/devices')
+    const run = randomBytes(6).toString('hex')
+    const fresh = (what: string) => `legacy-${what}-${run}-${randomBytes(12).toString('hex')}`
+    const rows = async (value: string) => (await sql`select user_id, revoked_at from devices where token_hash = ${hashToken(value)}`)
+    // What the old code left behind: the member's key load was first, so a legacy row of the owner's .env token is the member's.
+    const seed = (value: string, scope: string, revoked = false) => sql`insert into devices (user_id, kind, name, scopes, token_hash, meta, expires_at, revoked_at) values (${B.id}, 'cli', 'legacy', ${[scope]}, ${hashToken(value)}, '{"legacy": true}'::jsonb, '2999-01-01', ${revoked ? new Date().toISOString() : null})`
+    const cleanup = () => sql`delete from devices where meta->>'legacy' = 'true' and user_id in (${A.id}, ${B.id})`
+    try {
+      // 1. A live row of the owner's token under the member, and a retired token still working as the member.
+      const live = fresh('ingest'); const retired = fresh('retired')
+      process.env.INGEST_TOKEN = live
+      await seed(live, 'ingest'); await seed(retired, 'ingest')
+      await applySecrets(B.id)
+      assert.deepEqual((await rows(live)).map((r) => r.user_id), [B.id], 'the member’s own load does not touch it')
+      const before = await findByToken(live) // now cached as the member's
+      assert.ok(before.ok && before.device.userId === B.id)
+      await applySecrets(A.id)
+      const moved = await rows(live)
+      assert.deepEqual(moved.map((r) => r.user_id), [A.id], 'the live row moved to the owner')
+      assert.equal(moved[0].revoked_at, null)
+      assert.equal((await rows(retired)).length, 0, 'a token the owner no longer has is not the member’s device any more')
+      const after = await findByToken(live)
+      assert.ok(after.ok && after.device.userId === A.id, 'and the cached lookup no longer names the member')
+      await cleanup()
+      // 2. The member had revoked it: that is not the owner's decision, so it is made again, live, for the owner.
+      const second = fresh('ingest2')
+      process.env.INGEST_TOKEN = second
+      await seed(second, 'ingest', true)
+      await applySecrets(A.id)
+      assert.deepEqual((await rows(second)).map((r) => [r.user_id, r.revoked_at === null]), [[A.id, true]])
+    } finally {
+      delete process.env.INGEST_TOKEN
+      await cleanup()
       resetKeys(); clearUserCache()
     }
   })
@@ -371,7 +457,10 @@ RRULE:FREQ=DAILY') returning id`
     await sql`insert into connections (user_id, connector_id, enabled, status) values (${B.id}, 'bea-only-connector', true, 'ok') on conflict do nothing`
     const get = async (token?: string) => (await GET(new Request('http://127.0.0.1:3030/api/health', { headers: token ? { authorization: `Bearer ${token}` } : {} }))).json() as Promise<{ db: boolean; connectors?: { connector: string }[] }>
     try {
+      clearUserCache() // forget the owner the earlier requests loaded: an anonymous probe must not load him again
       const anon = await get()
+      assert.equal((globalThis as { __relifeOwner?: unknown }).__relifeOwner, undefined, 'an anonymous probe does not warm the instance (create the owner, load keys)')
+      assert.equal((await get('rlf_b_not-a-token')).db, true, 'an unknown token is not an error either')
       assert.equal(anon.db, true)
       assert.equal(anon.connectors, undefined, 'a forged loopback Host from the LAN gets no connector list')
       assert.equal((await get(bCompanion.token)).connectors, undefined, 'a low-scope token neither')

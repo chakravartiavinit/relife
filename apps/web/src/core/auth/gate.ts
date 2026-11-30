@@ -7,7 +7,7 @@ import { DEMO_HEADER, DEMO_MESSAGE, demoMethodAllowed, isDemo } from '../demo'
 import { findByToken, touchIfDue } from './devices'
 import { mintLoopbackDevice, requireSignIn } from './loopback'
 import { apiError, cookieWriteAllowed, denied, sessionCookie } from './request'
-import { cookieName, hasProxyHeaders, isLoopbackHost, isPageNavigation, isPublicPath, loopbackTrusted, scopeAllows, sessionCookieOf } from './trust'
+import { cookieName, hasProxyHeaders, isLoopbackHost, isPageNavigation, isPublicPath, loopbackTrusted, scopeAllows, sessionCookieOf, warnCloudProxy } from './trust'
 
 // The edge check behind src/proxy.ts, with its lookups passed in so it can be tested without a database (gate.test.ts).
 //
@@ -52,6 +52,7 @@ function demoGate(req: NextRequest, host: string | null): NextResponse | Respons
 }
 
 export async function gate(req: NextRequest, deps: GateDeps = realDeps): Promise<NextResponse | Response> {
+  warnCloudProxy()
   const host = req.headers.get('host')
   if (!allowedHost(host)) return new NextResponse(`${brand.name} refused this address. Add it to RELIFE_ALLOWED_HOSTS in .env to allow it, then restart ${brand.name}.`, { status: 421 })
 

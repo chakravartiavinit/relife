@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bindIsLoopback, clientIp, cookieName, hasProxyHeaders, isPageNavigation, limitKey, isPublicPath, loopbackTrusted, trustPossible, scopeAllows, scopesFor, narrowScopes, tokenOf } from './trust'
+import { bindIsLoopback, clientIp, cookieName, hasProxyHeaders, isPageNavigation, warnCloudProxy, limitKey, isPublicPath, loopbackTrusted, trustPossible, scopeAllows, scopesFor, narrowScopes, tokenOf } from './trust'
 
 process.env.RELIFE_BIND = '127.0.0.1' // what `npm run web` sets; without it nothing is trusted (see the bind test)
 
@@ -151,4 +151,16 @@ test('narrowScopes: a request can ask for less than the kind gets, never more', 
   assert.deepEqual(narrowScopes(['companion'], 'extension'), ['companion'])
   assert.deepEqual(narrowScopes(['full'], 'extension'), ['companion'], 'an extension cannot widen itself')
   assert.deepEqual(narrowScopes(['ingest'], 'extension'), ['companion'], 'nor swap to a scope its kind never had')
+})
+
+test('cloud mode says once that X-Forwarded-For is ignored until RELIFE_TRUST_PROXY=1', () => {
+  const lines: string[] = []
+  const log = (m: string) => lines.push(m)
+  assert.equal(warnCloudProxy({}, log), false, 'self-host: nothing to say')
+  assert.equal(warnCloudProxy({ RELIFE_MODE: 'cloud', RELIFE_TRUST_PROXY: '1' }, log), false, 'a proxy is declared')
+  assert.equal(lines.length, 0)
+  assert.equal(warnCloudProxy({ RELIFE_MODE: ' Cloud ' }, log), true)
+  assert.equal(warnCloudProxy({ RELIFE_MODE: 'cloud' }, log), false, 'only once')
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /RELIFE_TRUST_PROXY=1/)
 })

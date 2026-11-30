@@ -61,14 +61,15 @@ write_env() {
   say "  3) On my home network (a LAN address)"
   say "  4) On a domain behind a reverse proxy with HTTPS"
   choice=$(ask "Choose 1-4" 1)
-  listen="127.0.0.1"; hosts=""; public=""
+  listen="127.0.0.1"; hosts=""; public=""; trustproxy=""
   case "$choice" in
     3)
       host=$(ask "The address you will type in the browser, e.g. 192.168.1.20" "")
       listen="0.0.0.0"; hosts="$host"; [ -n "$host" ] && public="http://$host:$port" ;;
     4)
       host=$(ask "Your domain, e.g. relife.example.com" "")
-      hosts="$host"; [ -n "$host" ] && public="https://$host" ;;
+      hosts="$host"; [ -n "$host" ] && public="https://$host"
+      trustproxy=1 ;; # the container is published on 127.0.0.1, so the proxy on this machine is the only way in
   esac
   ai=$(ask "Use free local AI (downloads about 2.5 GB, needs about 4 GB of RAM)? y/N" n)
 
@@ -83,6 +84,7 @@ write_env() {
     if [ -n "${RELIFE_PORT:-}" ]; then echo "RELIFE_PORT=$RELIFE_PORT"; fi
     if [ -n "$hosts" ]; then echo "RELIFE_ALLOWED_HOSTS=$hosts"; fi
     if [ -n "$public" ]; then echo "RELIFE_PUBLIC_URL=$public"; fi
+    if [ -n "$trustproxy" ]; then echo "RELIFE_TRUST_PROXY=$trustproxy"; fi
     case "$profiles" in *ai*) echo "RELIFE_LOCAL_AI_MODEL=$model"; echo "LLM_DEFAULT=local:$model" ;; esac
   } > .env
   chmod 600 .env

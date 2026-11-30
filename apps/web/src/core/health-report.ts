@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import { localAiStatus } from '@/ai/local'
 import { authenticate } from './auth/request'
+import { tokenOf } from './auth/trust'
 
 // The answer behind GET /api/health (the route only marks it dynamic, which needs a request scope tests do not have).
 // Local status probe: database, worker heartbeat and, for a signed-in `full` device, that person's connector sync state.
@@ -14,8 +15,10 @@ export async function healthReport(req: Request) {
   }
   const beats = await db.select().from(schema.heartbeats)
   const worker = beats.find((b) => b.name === 'worker')
-  const a = await authenticate(req, 'full')
-  const conns = a.ok ? await db.select({
+  // Only a request that carries a token is looked up: an anonymous probe (the Docker healthcheck, every 15 s) must not
+  // create the owner or load keys, and no auth trouble may fail the probe.
+  const a = tokenOf(req.headers) ? await authenticate(req, 'full').catch(() => null) : null
+  const conns = a?.ok ? await db.select({
     connector: schema.connections.connectorId, status: schema.connections.status,
     lastSyncAt: schema.connections.lastSyncAt, failures: schema.connections.failures, lastError: schema.connections.lastError,
   }).from(schema.connections).where(eq(schema.connections.userId, a.user.id)) : undefined
