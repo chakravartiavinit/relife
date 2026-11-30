@@ -9,29 +9,6 @@ async function post(path: string, token: string) {
   if (!res.ok) throw new Error(String(res.status))
 }
 
-/** Confirms on load with a tiny POST (link scanners don't run JS, so they don't confirm). Without JS the page shows a button. */
-export function ConfirmOnLoad({ token }: { token: string }) {
-  const router = useRouter()
-  const [failed, setFailed] = useState(false)
-  const started = useRef(false)
-  const run = () => {
-    setFailed(false)
-    post('/api/waitlist/confirm', token).then(() => router.refresh()).catch(() => setFailed(true))
-  }
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    run()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  return (
-    <div role="status" aria-live="polite">
-      <p className="sub">{failed ? "Couldn't confirm right now." : 'Confirming your spot…'}</p>
-      {failed ? <button type="button" className="btn ink" style={{ marginTop: 16 }} onClick={run}>Try again</button> : null}
-    </div>
-  )
-}
-
 export function ReferralBox({ url, name }: { url: string; name: string }) {
   const [copied, setCopied] = useState(false)
   const text = `I'm on the ${name} waitlist. It turns your real data into daily quests and XP.`

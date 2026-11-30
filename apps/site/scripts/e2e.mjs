@@ -136,6 +136,11 @@ try {
   // --- Confirm A via the email link ----------------------------------------------------------------------------
   const page = await ctxA.newPage()
   await page.goto(second.url)
+  // Opening the link (even with JavaScript on, like a link scanner) confirms nothing; only the button does.
+  await page.getByRole('button', { name: 'Confirm my spot' }).waitFor()
+  await new Promise((r) => setTimeout(r, 800))
+  assert.equal((await sql`select status from waitlist_signups where email = 'alice@example.com'`)[0].status, 'pending', 'opening the link must not confirm')
+  await page.getByRole('button', { name: 'Confirm my spot' }).click()
   await page.getByText(/You're #13/).waitFor()
   await shot(page, 'status-desktop', { fullPage: false })
   const refUrl = await page.locator('#ref-url').inputValue()
@@ -181,6 +186,7 @@ try {
   const bobLink = await mailLink('bob@example.com')
   const bp = await ctxB.newPage()
   await bp.goto(bobLink.url)
+  await bp.getByRole('button', { name: 'Confirm my spot' }).click()
   await bp.getByText(/You're #14/).waitFor()
   step("B joined through A's link and confirmed as #14")
   await aPending.reload()

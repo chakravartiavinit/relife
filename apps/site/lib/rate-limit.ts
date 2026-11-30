@@ -10,6 +10,13 @@ export const EMAIL_LIMITS = [
   { windowMs: 24 * 60 * 60_000, max: 5 },
 ] as const
 
+/**
+ * Every mail the site sends (confirm links and "here's your spot" mails), all visitors together. Per-IP and per-address
+ * limits don't bound the total once an attacker rotates networks and addresses, and mail to thousands of strangers
+ * burns the sending domain. Over the cap the form says "try again later". Raise it for a launch with WAITLIST_SENDS_PER_HOUR.
+ */
+export const SEND_LIMITS = [{ windowMs: 60 * 60_000, max: Number(process.env.WAITLIST_SENDS_PER_HOUR) || 200 }] as const
+
 type Limit = { readonly windowMs: number; readonly max: number }
 
 /** True when `attempts` (timestamps in ms, already recorded) leave no room in any window at `now`. */

@@ -7,8 +7,8 @@ import { hashToken, hmac, newRefCode, newToken } from './crypto'
 import { isDisposable } from './disposable'
 import { emailDriver } from './email'
 import { logError } from './log'
-import { isSelfReferral } from './referral'
-import { EMAIL_LIMITS, IP_LIMITS, ipGroup, isLimited } from './rate-limit'
+import { isFarmedReferral, isSelfReferral } from './referral'
+import { EMAIL_LIMITS, IP_LIMITS, SEND_LIMITS, ipGroup, isLimited } from './rate-limit'
 import type { JoinInput } from './validation'
 
 const DAY = 24 * 60 * 60_000
@@ -31,6 +31,8 @@ export async function joinWaitlist(input: JoinInput, ip: string): Promise<JoinRe
   const ipHash = hmac(ipGroup(ip))
   if (await recordThenLimited({ ipHash, kind: 'submit' }, and(eq(waitlistAttempts.ipHash, ipHash), eq(waitlistAttempts.kind, 'submit'))!, IP_LIMITS)) return 'rate_limited'
   if (isDisposable(input.email)) return 'disposable'
+  // Total mail cap, all visitors together. Read before the write, so parallel requests can overshoot it by a few.
+  if (isLimited(await attemptTimes(eq(waitlistAttempts.kind, 'send')), SEND_LIMITS)) return 'rate_limited'
 
   const emailHash = hmac(input.email)
   const [existing] = await db().select().from(t).where(eq(t.email, input.email))
@@ -93,12 +95,13 @@ async function insertSignup(input: JoinInput, token: string, ipHash: string, ref
   throw new Error('unreachable')
 }
 
-/** Who gets credit for this signup, or null. See isSelfReferral for what is refused. */
+/** Who gets credit for this signup, or null. See isSelfReferral and isFarmedReferral for what is refused. */
 async function resolveReferrer(input: JoinInput, ipHash: string): Promise<string | null> {
   if (!input.ref) return null
   const [r] = await db().select({ id: t.id, email: t.email, ipHash: t.ipHash }).from(t).where(eq(t.refCode, input.ref))
   if (!r || isSelfReferral({ referrerEmail: r.email, referrerIpHash: r.ipHash, email: input.email, ipHash })) return null
-  return r.id
+  const earlier = await db().select({ email: t.email, ipHash: t.ipHash }).from(t).where(eq(t.referredBy, r.id))
+  return isFarmedReferral(earlier, { email: input.email, ipHash }) ? null : r.id
 }
 
 /** A referrer's credit is the number of their confirmed friends (capped), recomputed so it can't drift. */

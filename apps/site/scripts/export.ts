@@ -2,12 +2,8 @@
 import { eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { waitlistSignups as t } from '@/db/schema'
+import { csv } from '@/lib/csv'
 import { positionOf } from '@/lib/position'
-
-const csv = (v: unknown) => {
-  const s = v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.join(' ') : String(v ?? '')
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
 
 async function main() {
   const rows = await db().select().from(t).where(eq(t.status, 'confirmed'))

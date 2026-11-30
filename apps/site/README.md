@@ -28,7 +28,10 @@ NODE_ENV=development npm run dev -w apps/site   # http://127.0.0.1:3040, EMAIL_D
 ## Decisions baked in
 
 - Position = `seq - 10 x confirmed referrals`, ties by `seq`. A friend who confirms moves you up to 10 places (copy says "up to 10 places"; a tie can cost one).
-- Referrals: credit is the number of confirmed friends (capped at 50), recomputed on confirm and on leave, so leave + rejoin can't pay twice. No credit when the friend's address is the referrer's mailbox under another alias (+tag, gmail dots) or comes from the referrer's IP hash, however old the referrer is. The referrer is set only when a row is created.
+- Referrals: credit is the number of confirmed friends (capped at 50), recomputed on confirm and on leave, so leave + rejoin can't pay twice. No credit when the friend's address is the referrer's mailbox under another alias (+tag, gmail dots) or comes from the referrer's IP hash, however old the referrer is. A referrer also gets at most one friend per IP hash and two per private email domain (a catch-all domain mints addresses); big public providers are exempt. The referrer is set only when a row is created.
+- Confirmation is a button (a POST), never on page load: link scanners that run JavaScript would otherwise confirm people who never clicked.
+- Mail volume: besides the per-IP (IPv6 by /64) and per-address limits, all confirmation and status mails together are capped at `WAITLIST_SENDS_PER_HOUR` (default 200); over it the form says to try again later.
+- `waitlist:export` prefixes cells that start with `= + - @`, tab or CR with `'` so a spreadsheet doesn't run them as formulas.
 - Email: `EMAIL_DRIVER` has no default in production. `console` prints the confirm link with its live token, so it only runs in dev or a local preview build (never on Vercel); `resend` (`RESEND_API_KEY`, `EMAIL_FROM`) sends. Templates are plain strings in `emails/`. Server errors are logged through `lib/log.ts`, which drops emails, SQL params and tokens.
 - Analytics: Vercel Web Analytics only (cookieless). `/w/<token>` is reported as `/w/[token]` (`lib/analytics.ts`) so the private link never reaches it.
 - Turnstile is off by default: set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` together.
