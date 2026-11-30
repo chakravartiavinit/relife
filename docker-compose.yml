@@ -103,7 +103,8 @@ services:
     depends_on:
       ollama: { condition: service_healthy }
 
-  # The demo: a throwaway database with sample data and a read-only server. No keys reach it (no env_file).
+  # The demo: a throwaway database with sample data and a read-only server. No keys reach it (no env_file). It is
+  # often shown publicly, so it and its database sit on their own network and can't reach postgres or ollama above.
   demo-db:
     image: postgres:16-alpine
     profiles: [demo]
@@ -112,6 +113,7 @@ services:
       POSTGRES_PASSWORD: demo
       POSTGRES_DB: relife
     tmpfs: [/var/lib/postgresql/data]
+    networks: [demo]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U demo"]
       interval: 5s
@@ -136,6 +138,7 @@ services:
       RELIFE_ALLOWED_HOSTS: ${RELIFE_DEMO_HOSTS:-}
       RELIFE_TIMEZONE: ${RELIFE_DEMO_TIMEZONE:-Asia/Kolkata}
     tmpfs: [/data]
+    networks: [demo]
     ports: ["${RELIFE_DEMO_LISTEN:-127.0.0.1}:${RELIFE_DEMO_PORT:-3001}:3030"]
     depends_on:
       demo-db: { condition: service_healthy }
@@ -145,6 +148,10 @@ services:
       timeout: 5s
       start_period: 90s
       retries: 5
+
+# Only the demo and demo-db join this one; everything else uses the project's default network.
+networks:
+  demo:
 
 volumes:
   relife-pg:

@@ -52,6 +52,9 @@ Nobody is signed in yet, so `web` prints a code in its log the first time:
 docker compose logs web
 ```
 
+The code is valid for 10 minutes and is single use. It sits in the container log, so anyone who can read your
+server panel's logs (Coolify, Unraid) can see it until you have used it.
+
 ```
 ────────────────────────────────────────────────────────────────
   First sign-in: open ReLife, go to /pair and type ABCD-EFGH (valid 10 minutes).
@@ -97,8 +100,10 @@ You can keep your data. Both setups use the same database format and the same ke
    app on one database, or on port 3030, is a recipe for trouble.
 2. **The database.** The Postgres from the README's source setup (`docker compose up -d`, volume `relife-pg`) is the
    same service the `app` profile uses, so from the same checkout folder there is nothing to move: `migrate` recognises
-   the tables `npm run db:push` made and carries on. Its password is `relife`, so leave `POSTGRES_PASSWORD` unset (or set
-   it to `relife`); a new random one would not match the existing volume. A database somewhere else: `pg_dump` it and
+   the tables `npm run db:push` made and carries on. Its password is `relife`, so for the first start leave `POSTGRES_PASSWORD` unset
+   (or set it to `relife`): a new random one would not match the existing volume. Then change it as described in
+   [Change the database password](#change-the-database-password), because `relife` is the same on every install and
+   anyone who can reach `127.0.0.1:5442` on that machine can read the whole database. A database somewhere else: `pg_dump` it and
    restore into the new one (`docker compose exec -T postgres psql -U relife relife < relife.sql`, before the `app`
    profile starts).
 3. **The key.** Your saved connector keys are encrypted with `data/secret.key`. Without that file ReLife refuses to
@@ -126,6 +131,8 @@ tailscale serve --bg 3030
 ```
 
 Open `https://<machine>.<tailnet>.ts.net`. `*.ts.net` names work with no settings. Only your own devices reach it.
+Use `serve`, never `tailscale funnel`: Funnel puts the sign-in and pairing pages on the public internet, and ReLife
+accepts the `*.ts.net` name either way.
 This is also what notifications and the Android app need: browser push only works on an HTTPS address, and
 You › Settings › Devices › Use on your phone shows the QR for it (see [PHONE.md](PHONE.md)). The plain `http://` LAN address
 opens the web app but cannot receive notifications. The Android app accepts `http://` only for a private address (LAN,
@@ -159,8 +166,8 @@ Compose reads `.env` for itself, and passes it on to the containers, so connecto
 | Variable | Default | What it does |
 |---|---|---|
 | `COMPOSE_PROFILES` | none | `app` runs ReLife, `ai` adds the local model (`app,ai`), `demo` the read-only demo. |
-| `POSTGRES_PASSWORD` | `relife` | The database password. Set it before the first start; changing it later needs the database user changed too. |
-| `RELIFE_LISTEN` | `127.0.0.1` | Which address the web port is published on. `0.0.0.0` is your whole network. |
+| `POSTGRES_PASSWORD` | `relife` | The database password. Set a random one before the first start (the install steps above do). Changing it later needs the database user changed too: see [Change the database password](#change-the-database-password). Postgres is also published on `127.0.0.1:5442`, so any local user on a shared server can try it. |
+| `RELIFE_LISTEN` | `127.0.0.1` | Which address the web port is published on. `0.0.0.0` is your whole network, and on a host with a public IP it is the internet over plain HTTP: Docker publishes ports around `ufw` and `firewalld`, so those firewalls do not block it. |
 | `RELIFE_PORT` | `3030` | The port on the host. |
 | `RELIFE_ALLOWED_HOSTS` | empty | Names or addresses ReLife may be opened on, besides localhost and `*.ts.net`. `*.example.com` matches subdomains. |
 | `RELIFE_PUBLIC_URL` | empty | The address a phone should open (sign-in links, QR codes, Telegram buttons). |
@@ -175,6 +182,21 @@ Compose reads `.env` for itself, and passes it on to the containers, so connecto
 Set inside the containers by `docker-compose.yml` (a value in `.env` for these is ignored): `NODE_ENV=production`,
 `DATABASE_URL`, `RELIFE_DATA_DIR=/data`, `RELIFE_BACKUP_DIR=/backups`, `RELIFE_BIND=0.0.0.0`,
 `RELIFE_CONTAINER=1`.
+
+## Change the database password
+
+The default password `relife` is only safe on a machine you alone use. If your `.env` has no `POSTGRES_PASSWORD`
+(or `relife`), for example after moving from a source checkout, change it. Keep a [backup](#backups) first.
+
+```bash
+pw=$(openssl rand -hex 16)
+printf "ALTER USER relife PASSWORD '%s'" "$pw" | docker compose exec -T postgres psql -U relife relife
+echo "POSTGRES_PASSWORD=$pw" >> .env       # replace an existing POSTGRES_PASSWORD line instead of adding a second
+docker compose up -d
+```
+
+If you also run `npm run dev` from this checkout, put the new password in its `DATABASE_URL` (`.env`). `migrate`
+prints a warning at every start while the password is still `relife`.
 
 ## Free local AI
 
@@ -293,6 +315,10 @@ the page shows "Demo: changes are off". It has its own throwaway database (`demo
 24 hours so the dates stay current), no keys, no worker and no AI. To show it publicly, put a reverse proxy with HTTPS in
 front and limit connections per visitor: each open page keeps one live-update stream. It is for local builds only until
 the project name and logo are final (`publicReady` in `packages/brand/brand.json`).
+
+The demo and `demo-db` sit on their own Compose network, so the demo cannot reach `postgres` or `ollama`. For a
+public demo, still use a separate machine or a separate Compose project (`docker compose -p relife-demo --profile demo up -d --build demo`),
+so nothing of your real install is on the same host.
 
 ## Uninstall
 

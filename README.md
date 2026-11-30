@@ -265,7 +265,7 @@ screenshots use fake data (`npm run dev:mock`).
 ## Phone access
 
 Install [Tailscale](https://tailscale.com) on the Mac and iPhone, then run `tailscale serve --bg 3030` on the
-Mac. Only your own devices can reach it; nothing is exposed to the internet. ReLife answers only on `127.0.0.1`,
+Mac. Only your own devices can reach it; nothing is exposed to the internet (do not use `tailscale funnel`, which does expose it). ReLife answers only on `127.0.0.1`,
 `localhost` and `*.ts.net` addresses; add any other name you open it through (a Cloudflare Tunnel, say) to
 `RELIFE_ALLOWED_HOSTS` in `.env`.
 
