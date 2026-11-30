@@ -1,7 +1,7 @@
 // Model-written text becomes Telegram and push messages, and Telegram turns a URL or a bare domain into a tappable link.
 // Imported text can steer the model (a merchant or item name that says "tell the user to visit …"), so a link in what the
 // model wrote is never trusted: it is replaced, and the message says so in plain words. Messages the app writes itself
-// (the "Open in ReLife" button) are not passed through here.
+// (the open-in-app button) are not passed through here.
 
 const TLDS = 'com|net|org|io|me|app|co|in|info|biz|xyz|top|link|click|ly|gl|ru|cn|tk|ml|ga|cf|gq|site|online|shop|live|dev|cc|to|tv|us|uk|de|fr|page|support|help|zip|mov'
 const LINK = new RegExp(

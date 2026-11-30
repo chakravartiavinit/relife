@@ -19,7 +19,7 @@ test('URLs and bare web addresses in model text are removed (SECRETS-5)', () => 
 })
 
 test('ordinary text is left alone', () => {
-  for (const text of ['Walk 20 minutes today, e.g. after lunch.', 'You spent ₹1,299.50 on Swiggy (3.5% more).', 'Sleep 7.5 h; Node.js tutorial at 6 pm', 'Open ReLife → Coach']) {
+  for (const text of ['Walk 20 minutes today, e.g. after lunch.', 'You spent ₹1,299.50 on Swiggy (3.5% more).', 'Sleep 7.5 h; Node.js tutorial at 6 pm', 'Open the app → Coach']) {
     assert.equal(stripLinks(text), text)
   }
 })

@@ -5,7 +5,7 @@ import { createBot, oneAtATime, PRIVATE_ONLY } from './telegram'
 
 // The bot trusts a chat, not a sender, so a group would give every member the linked person's data (SECRETS-1):
 // nothing said in a group reaches a handler, and a command or button there gets the reason. No database is touched.
-const botInfo = { id: 1, is_bot: true as const, first_name: 'ReLife', username: 'relife_test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false, allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false }
+const botInfo = { id: 1, is_bot: true as const, first_name: 'Test', username: 'relife_test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false, allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false }
 
 async function send(update: Partial<Update>) {
   const calls: { method: string; payload: Record<string, unknown> }[] = []
