@@ -132,8 +132,9 @@ export async function applySecrets(userId: string) {
   // The owner's own save may have changed a server key (an AI key): make it count at once in this process.
   if (mine) await applyInstanceSecrets()
   // Saved tokens are unreadable without the key: syncing now would delete the legacy device rows (and forget a
-  // revocation, so restoring the key would bring a revoked token back).
-  if (!problem) await syncLegacyOnce(userId)
+  // revocation, so restoring the key would bring a revoked token back). The .env tokens are the owner's: a member's
+  // keys load without them being theirs (envFor falls back to the owner's process.env for names no connector declares).
+  if (mine && !problem) await syncLegacyOnce(userId)
 }
 
 /** The server's keys, from the owner's connections: AI providers, the Telegram bot token and OAuth app credentials. */
@@ -165,7 +166,9 @@ async function syncLegacyOnce(userId: string) {
   const get = (k: string) => envFor(userId, k)
   const fingerprint = `${userId}|${get('ACTIVITY_TOKEN') ?? ''}|${get('INGEST_TOKEN') ?? ''}`
   if (legacySeen.get(userId) === fingerprint) return
-  await (await import('./auth/devices')).syncLegacyTokens(userId, get)
+  const devices = await import('./auth/devices')
+  await devices.reclaimLegacyTokens(userId, get) // rows a member made before only the owner's keys synced
+  await devices.syncLegacyTokens(userId, get)
   legacySeen.set(userId, fingerprint)
 }
 

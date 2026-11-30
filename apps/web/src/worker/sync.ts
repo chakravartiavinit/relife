@@ -2,7 +2,7 @@ import { and, eq, getTableColumns, lte, sql } from 'drizzle-orm'
 import { db, isMock, schema } from '@/db'
 import { connectors } from '@/connectors'
 import { emitRawMany } from '@/core/ingest'
-import { getUser } from '@/core/user'
+import { getUser, type User } from '@/core/user'
 import type { Connector, RawEvent } from '@/core/types'
 import { env } from '@/core/env'
 import { connectorUnavailable } from '@/core/platform'
@@ -79,8 +79,8 @@ export async function recentSyncRuns(perConnector = 4, userId?: string) {
 }
 
 /** Status of every connector for the Connections page. */
-export async function connectorStatus() {
-  const user = await getUser()
+export async function connectorStatus(who?: User) {
+  const user = who ?? await getUser()
   const rows = await db.select().from(schema.connections).where(eq(schema.connections.userId, user.id))
   return connectors.map((c) => ({
     id: c.id,

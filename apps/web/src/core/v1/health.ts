@@ -1,4 +1,5 @@
 import { HealthBatch, type HealthIngestResult } from '@relife/contract'
+import { runAs } from '../context'
 import { parseNow } from '@/jobs'
 import { dayEventId } from '@/parsers/util'
 import { authenticate, apiError, denied } from '../auth/request'
@@ -26,6 +27,6 @@ export async function postHealth(req: Request) {
   const events: RawEvent[] = parsed.data.days.map((day) => ({ source: 'health-connect', externalId: dayEventId(day.date), at, body: day }))
   const inserted = await emitRawMany(a.user.id, events)
   // The events are saved; if parsing can't start now, the parse job picks them up.
-  if (inserted) await parseNow().catch((e) => console.error('[health] parse failed, the parse job retries:', e instanceof Error ? e.message : e))
+  if (inserted) await runAs(a.user, () => parseNow()).catch((e) => console.error('[health] parse failed, the parse job retries:', e instanceof Error ? e.message : e))
   return Response.json({ ok: true, received: events.length, inserted, timezone: a.user.timezone } satisfies HealthIngestResult)
 }

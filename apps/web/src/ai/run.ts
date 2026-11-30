@@ -1,7 +1,7 @@
 import { generateText, type GenerateTextResult, type OutputInterface, type ToolSet } from 'ai'
 import { db, schema } from '@/db'
 import { scopedUser } from '@/core/context'
-import { AI_OFF_MESSAGE, aiAllowed } from '@/core/multi-user'
+import { AI_OFF_MESSAGE, aiAllowed, hasMembers } from '@/core/multi-user'
 import { getUser } from '@/core/user'
 import { modelId, type Task } from './models'
 import { failedRun, prepareRuntime, successfulRun } from './runtime-policy'
@@ -15,7 +15,8 @@ export async function generate<TOOLS extends ToolSet = {}, OUTPUT extends Output
   const m = modelId(task) ?? 'unknown'
   // Whose call it is: logged per person, and refused for a member when the owner turned the shared model off.
   const who = scopedUser() ?? (await getUser().catch(() => null))
-  if (who && !(await aiAllowed(who))) throw new Error(AI_OFF_MESSAGE)
+  // Nobody resolved: on a server with several people the owner's switch cannot be checked, so refuse.
+  if (who ? !(await aiAllowed(who)) : await hasMembers()) throw new Error(AI_OFF_MESSAGE)
   const userId = who?.id
   const runtime = prepareRuntime(task, label, args)
   try {
