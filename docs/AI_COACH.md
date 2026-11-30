@@ -54,7 +54,7 @@ Late imports: quests are still judged on the first tick after local midnight, bu
 
 Recovery decisions use the existing insights JSON payload. Creation, decisions and quest insertion lock the user row inside short transactions. Duplicate requests return the stored choice without another write. Rest/priorities do not require an eligible target or a model call. Generic insight accept/dismiss cannot bypass this flow.
 
-Active old penalties become `cancelled`, shown as Retired. Existing failed rows with null progress become unverified. Resolved history and earned XP remain. Recovery uses normal daily XP and never earns the all-daily-clear chest. Only successful active-to-cleared updates can award quest rewards. Today and Telegram remove penalty threats; choices live on Today.
+Active old penalties become `cancelled`, shown as Retired. Existing failed rows with null progress become unverified. Resolved history and earned XP remain. Recovery uses normal daily XP and never earns the all-daily-clear chest. Only successful active-to-cleared updates can award quest rewards. Today and Telegram remove penalty threats; the choice is an item in Coach, under Needs you (`recovery-choices.tsx`).
 
 ## Outcome goals and weekly reviews
 
