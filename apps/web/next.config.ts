@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { loadEnvConfig } from '@next/env'
 import type { NextConfig } from 'next'
+import { CSP } from './src/domain/csp'
 import { LEGACY_REDIRECTS } from './src/domain/routes'
 
 // The server runs from apps/web; .env and data/ live at the repo root. Load .env once here, with the same loader Next
@@ -27,7 +28,7 @@ const nextConfig: NextConfig = {
     return [{
       source: '/:path*',
       headers: [
-        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'Content-Security-Policy', value: CSP },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'same-origin' },
