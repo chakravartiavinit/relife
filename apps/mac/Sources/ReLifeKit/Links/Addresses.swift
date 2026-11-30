@@ -33,12 +33,16 @@ public enum ServerAddress {
         return loopback.contains(host) || loopback.contains("[\(host)]")
     }
 
-    /// The approve page the server named, only when it is a web page on the server we are pairing with: a hostile
-    /// server must not make the Mac open another app's URL scheme or a file.
+    /// The approve page for a pairing request: the path and query the server named, on the address this Mac is pairing with.
+    /// The host the server sent is ignored, because behind a proxy that rewrites Host it is often wrong (an internal name);
+    /// a link that isn't http(s) is refused, so a hostile server can't make the Mac open another app's URL scheme or a file.
     public static func approvePage(_ text: String, server: URL) -> URL? {
-        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host?.lowercased(), host == server.host?.lowercased() else { return nil }
-        return url
+        guard let sent = URLComponents(string: text), let scheme = sent.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              var page = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return nil }
+        page.path = sent.path.isEmpty ? "/" : sent.path
+        page.percentEncodedQuery = sent.percentEncodedQuery
+        page.fragment = nil
+        return page.url
     }
 
     /// The Keychain account for a server: its origin without a trailing slash.

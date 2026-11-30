@@ -30,14 +30,19 @@ struct LinkTests {
         #expect(ServerAddress.origin(URL(string: "http://127.0.0.1:3030/")!) == "http://127.0.0.1:3030")
     }
 
-    @Test("the approve page opens only as a web page on the server being paired with")
+    @Test("the approve page opens as a web page on the server being paired with, whatever host the server named")
     func approvePage() {
         let server = URL(string: "https://relife.example.com")!
-        #expect(ServerAddress.approvePage("https://relife.example.com/pair/approve?r=1", server: server) != nil)
-        #expect(ServerAddress.approvePage("https://Relife.Example.com:8443/pair/approve", server: server) != nil)
+        #expect(ServerAddress.approvePage("https://relife.example.com/pair/approve?r=1", server: server)?.absoluteString == "https://relife.example.com/pair/approve?r=1")
+        // Behind a proxy that rewrites Host the server names its own internal address: the link still points at the address in use.
+        #expect(ServerAddress.approvePage("http://127.0.0.1:3030/pair/approve?r=a1b2", server: server)?.absoluteString == "https://relife.example.com/pair/approve?r=a1b2")
+        #expect(ServerAddress.approvePage("https://evil.example.net/pair/approve?r=1", server: server)?.host == "relife.example.com")
+        let lan = URL(string: "http://192.168.1.5:3030")!
+        #expect(ServerAddress.approvePage("https://relife.internal/pair/approve?r=1#x", server: lan)?.absoluteString == "http://192.168.1.5:3030/pair/approve?r=1")
+        // Not a web link: nothing opens.
         #expect(ServerAddress.approvePage("file:///Applications/Calculator.app", server: server) == nil)
         #expect(ServerAddress.approvePage("tel:+15551234", server: server) == nil)
-        #expect(ServerAddress.approvePage("https://evil.example.net/pair/approve", server: server) == nil)
+        #expect(ServerAddress.approvePage("javascript:alert(1)", server: server) == nil)
         #expect(ServerAddress.approvePage("not a url", server: server) == nil)
     }
 
