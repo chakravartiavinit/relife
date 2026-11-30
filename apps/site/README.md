@@ -1,6 +1,6 @@
 # apps/site: landing page and waitlist
 
-Marketing page plus a double opt-in waitlist with referrals. Static page, one form island, its own Postgres (never the user-data database). Plan: `.plans/v1-relife-ecosystem.md`, Part 2.
+Marketing page plus a double opt-in waitlist with referrals. Static page, one form island, its own Postgres (never the user-data database).
 
 ## Run it
 
@@ -23,7 +23,7 @@ NODE_ENV=development npm run dev -w apps/site   # http://127.0.0.1:3040, EMAIL_D
 
 ## Brand gate
 
-`next build` refuses while `packages/brand/brand.json` has `publicReady: false` (the fan-tribute brand). For a local preview build use `npm run build:preview -w apps/site` (`SITE_ALLOW_UNREADY_BRAND=1`); such a build is `noindex`. The override is refused when `VERCEL_ENV=production`, and it does not relax `WAITLIST_SECRET`, which every production run needs. Name and logo come from `@relife/brand`; `npm run brand:sync -w apps/site` copies the built logo files in (the brand build still writes to the dashboard's `public/brand`).
+`next build` refuses while `packages/brand/brand.json` has `publicReady: false` (the fan-tribute brand). For a local preview build use `npm run build:preview -w apps/site` (`SITE_ALLOW_UNREADY_BRAND=1`); such a build is `noindex`. The override is refused when `VERCEL_ENV=production`, and it does not relax `WAITLIST_SECRET`, which every production run needs. Name and logo come from `@relife/brand`; `npm run brand:sync -w apps/site` copies the built logo files in; run it after `npm run brand` at the repo root (the brand build still writes to the dashboard's `public/brand`).
 
 ## Decisions baked in
 

@@ -18,16 +18,16 @@ page) and sends it to **your own** ReLife on this computer. Nothing goes anywher
    from), so connect again or paste the new server's token. Since 0.8.1 even a change of scheme counts: switching
    `http://host` to `https://host` (or back) for the same host also clears the token.
    Press **Connect** there: the page shows an 8-character code.
-3. In the app, open **You › Connections → Laptop activity → Connect the Chrome extension** and type the code. The
+3. In the app, open **You › Connections › Laptop activity › Connect the Chrome extension** and type the code. The
    settings page notices within a couple of seconds, stores the sign-in and says **Connected**. (**Open the approve page**
    opens the same screen from a link.) Keep the settings tab open until it does: the code lives for 10 minutes.
 
 The server gives the extension a device with the `companion` scope: it can record activity and read Today, never wealth
-data or connector keys. Disconnect it any time under **You › Settings → Devices**. A pairing request names this device
+data or connector keys. Disconnect it any time under **You › Settings › Devices**. A pairing request names this device
 ("Chrome on macOS") so you know what you are approving.
 
 **Fallback: a pasted token.** Under **Paste a token instead** (settings page or popup) put a token from **You ›
-Connections → Laptop activity → Legacy token**, or the `ACTIVITY_TOKEN` in the server's `.env`, and press **Save and
+Connections › Laptop activity › Legacy token**, or the `ACTIVITY_TOKEN` in the server's `.env`, and press **Save and
 test**. Use it for a server older than the pairing flow (it answers 404 to `/api/v1/hello`) or when you cannot reach
 the app to type a code.
 
@@ -60,7 +60,7 @@ The popup opens on **Today** (it remembers the tab you last used):
 - **Quests**: the System's quests with their rank, progress and XP (your data clears them), quantity goals with a
   one-tap **+250**, and today's routines and medicines. Tap a routine's box to check it off or undo it. Level-ups
   and achievements show as a toast.
-- **Screen time** today by kind, with a link to Activity.
+- **Screen time** today by kind, with an **Activity** link to the Time page (Life › Time).
 
 The **This page** tab has what it had before: the site's time and what it counts as, and its library item.
 
@@ -100,7 +100,7 @@ add it.
 ## Choosing what a site counts as
 
 The popup shows the site you're on (with its time today and what it counts as: tap a chip to change it), the course or show it belongs to, and today's time by kind. The gear opens the connection settings.
-ReLife re-sorts that site's past time too. The same picker is on ReLife's Activity page, next to each site.
+ReLife re-sorts that site's past time too. The same picker is on ReLife's Time page (Life › Time), next to each site.
 Sites and Mac apps the built-in list doesn't know are sorted once by your AI model (only the site or app name is
 sent), and your own choice always replaces that guess.
 
@@ -133,5 +133,5 @@ doesn't allow yet, a 5xx) is kept and retried.
 - The code is plain JS, type-checked with JSDoc: `npm run typecheck -w apps/extension`. Server shapes come from
   `@relife/contract` (see `globals.d.ts` for the shared globals and storage keys).
 - `npm run pack -w apps/extension` writes `dist/relife-extension-<version>.zip` for the Chrome Web Store (without
-  the type-checking files and scripts). Bump `manifest.json`'s version with each change.
+  the type-checking files and scripts). Bump `manifest.json`'s version with each change, and `package.json`'s to match (`node apps/extension/scripts/check-version.mjs` fails when they differ; CI runs it).
 - Toolbar and popup icons: `npm run icons -w apps/extension` (add a Lucide name in `scripts/icons.mjs`).

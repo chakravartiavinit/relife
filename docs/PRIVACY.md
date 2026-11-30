@@ -1,7 +1,7 @@
 # Privacy
 
 ReLife runs on your own machine. Your data lives in a Postgres database you control, and nothing leaves it unless you
-connect a service or an AI model. The in-app page **Settings → Data & privacy** (`/you/settings/data`) shows the same
+connect a service or an AI model. The in-app page **You › Settings › Data & privacy** (`/you/settings/data`) shows the same
 facts for your own install, built from the real code: the connector list, the AI call list, `LLM_MASK` and the last
 30 days of AI calls. This file is the written version.
 
@@ -9,7 +9,7 @@ facts for your own install, built from the real code: the connector list, the AI
 
 ## What each source reads
 
-Nothing syncs until you connect it in You → Connections. Each source declares how far its data travels
+Nothing syncs until you connect it in You › Connections. Each source declares how far its data travels
 (`Connector.reach` in `apps/web/src/core/types.ts`):
 
 | Reach | Meaning | Sources |
@@ -57,7 +57,7 @@ counts and time (never the prompt).
 | Goal drafts (`goals.draft`) | The goal you typed and the names and units of your trackers and routines. Sensitive measures (weight, calories, medication, symptoms) are left out. |
 | Weekly review (`job.weekly-review`) | The same digest and the numbers behind each goal review that is due. |
 | Starter routines in setup (`plan.onboarding-routines`) | What you wrote about yourself in setup, your goals text, your areas and existing routines. |
-| Live alerts (`rule.watch`) | A table of today, yesterday and this week against your usual for spending, crypto, health and work. Only when something moved. |
+| Live alerts (`rule.watch`) | A table of today, yesterday and this week against your usual for spending, crypto prices and positions, health and work, plus the stats you want to improve. Only when something moved. |
 | Reading an order page (`parse.orders.<app>`) | The visible text of one order-history page, when the app's own data was not usable. |
 | The System's daily quests (`system.*`) | The quest candidates ReLife computed, your recent quests, patterns across areas and this week's screen-time totals. |
 
@@ -109,11 +109,11 @@ money, keys and devices, and the app only ever shows you your own.
 - **Export** (`GET /api/export`, the Export button): a ZIP with one JSON Lines file per table, CSVs of entries, payments,
   trades and routine checks, and a manifest. It never contains saved keys, OAuth tokens, sync progress, device token
   hashes or push subscriptions (turn notifications on again on each browser). Connections keep only their non-secret settings (a username, a URL). Import it into an empty install with
-  `npm run import -- <file>`. ZIP64 is not used: a single file or archive over 4 GB fails with a clear error.
-- **Backups** (`npm run backup`, nightly at 03:30): one `.tar.gz` of the database, `secret.key`, `vapid.json` (the push keys) and library covers in
+  `npm run import -- <file>` (`relife import <file>` in Docker). ZIP64 is not used: a single file or archive over 4 GB fails with a clear error.
+- **Backups** (`npm run backup`, or `relife backup` in Docker; nightly at 03:30): one `.tar.gz` of the database, `secret.key`, `vapid.json` (the push keys) and library covers in
   `RELIFE_BACKUP_DIR`. It is exact, so it **contains the key**: plain archives let anyone holding the file read your saved
   keys. Set `RELIFE_BACKUP_PASSPHRASE` to encrypt them (a lost passphrase is a lost backup), or keep the key in
   `RELIFE_SECRET_KEY`, which is then left out of the archive. A backup is never offered as a browser download.
-- **Delete everything** (Settings → Data & privacy): removes everything ReLife knows about you, browser sign-ins and
+- **Delete everything** (You › Settings › Data & privacy): removes everything ReLife knows about you, browser sign-ins and
   library pictures and push subscriptions included. Signed-in devices, your region, the theme and `data/secret.key` stay. Backups and exports
   you already made are not touched: delete those yourself.
