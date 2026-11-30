@@ -5,6 +5,12 @@ import { ActivityKind } from './common'
 
 const CourseKind = z.enum(['course', 'book', 'show', 'video', 'other'])
 
+/** A moment: an ISO string (offset allowed) or epoch milliseconds. A page can't make the server store anything else. */
+const Moment = z.union([z.iso.datetime({ offset: true }), z.number().int().min(0)])
+
+/** Lessons done or in a course: whole numbers in a sane range (they land in integer columns, and a page picks them). */
+const Count = z.number().int().min(0).max(100_000)
+
 const BrowserSegment = z.object({
   id: z.string().min(1).max(80),
   source: z.literal('browser'),
@@ -12,19 +18,19 @@ const BrowserSegment = z.object({
   path: z.string().max(500).nullish(),
   title: z.string().max(500).nullish(),
   /** ISO string or epoch milliseconds. */
-  start: z.union([z.string(), z.number()]),
-  end: z.union([z.string(), z.number()]),
+  start: Moment,
+  end: Moment,
   meta: z.object({
     channel: z.string().max(200).optional(),
     playing: z.boolean().optional(),
     course: z.object({
       title: z.string().min(1).max(200), lesson: z.string().max(200).optional(),
-      done: z.number().optional(), total: z.number().optional(), track: z.boolean().optional(), url: z.string().max(500).optional(),
+      done: Count.optional(), total: Count.optional(), track: z.boolean().optional(), url: z.string().max(500).optional(),
       kind: CourseKind.optional(), image: z.string().max(1000).optional(), icon: z.string().max(1000).optional(),
       auto: z.boolean().optional(),
       episode: z.object({
         episode: z.string().max(200).optional(), number: z.number().int().min(0).max(100_000).optional(), season: z.number().int().min(0).max(1000).optional(),
-        duration: z.number().min(0).max(86_400).optional(), position: z.number().min(0).max(86_400).optional(),
+        duration: z.number().int().min(0).max(86_400).optional(), position: z.number().int().min(0).max(86_400).optional(),
       }).optional(),
     }).optional(),
   }).optional(),
@@ -36,8 +42,8 @@ const MacSegment = z.object({
   source: z.literal('mac'),
   app: z.string().min(1).max(80),
   bundleId: z.string().max(200).nullish(),
-  start: z.union([z.string(), z.number()]),
-  end: z.union([z.string(), z.number()]),
+  start: Moment,
+  end: Moment,
 })
 
 const Segment = z.discriminatedUnion('source', [BrowserSegment, MacSegment])
@@ -45,7 +51,7 @@ const Segment = z.discriminatedUnion('source', [BrowserSegment, MacSegment])
 /** "Track this course" from the popup. */
 const Course = z.object({
   domain: z.string().min(1).max(200), path: z.string().max(500).default(''),
-  title: z.string().min(1).max(200), url: z.string().max(500), done: z.number().optional(), total: z.number().optional(),
+  title: z.string().min(1).max(200), url: z.string().max(500), done: Count.optional(), total: Count.optional(),
   kind: CourseKind.optional(), image: z.string().max(1000).optional(), icon: z.string().max(1000).optional(), lesson: z.string().max(200).optional(),
 })
 

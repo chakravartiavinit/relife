@@ -45,7 +45,7 @@ cd apps/android
 - Read only. Never request a write permission, and never send anything but the `HealthBatch` the contract defines.
 - A reading Health Connect did not have is an absent key, never `null` and never `0` (`explicitNulls = false`).
 - A 401 means the device was revoked: forget the token and show the pair screen. Do not retry it.
-- HTTPS is the default. A plain `http` address (LAN, Tailscale, `.local`) is allowed after the person confirms it.
+- HTTPS is the default. A plain `http` address (LAN, Tailscale, `.local`) is allowed after the person confirms it, and a scanned code always asks "Connect to <host>?" first, whatever the scheme (`pair/ConfirmCopy.kt`).
 - Keep the manifest's rationale activity and the `VIEW_PERMISSION_USAGE` alias: without them the permission sheet fails.
 
 ## Signing a release

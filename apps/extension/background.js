@@ -12,7 +12,7 @@ importScripts('lib.js')
 
 // The device token is in chrome.storage.local: keep content scripts (which run inside web pages) from reading it.
 void chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
-const { OFFLINE, progressOf, settings, domainOf, keyOf, under, call } = self.RL
+const { OFFLINE, progressOf, rejects, settings, domainOf, keyOf, under, call } = self.RL
 
 const IDLE_SECONDS = 120
 // A player iframe reports every 20 seconds; one silent for longer was closed or navigated away.
@@ -187,9 +187,9 @@ async function flush() {
   // ReLife's own words on a failure (a wrong token, not connected yet), for the options page.
   const error = res.ok ? undefined : (res.data?.error ?? (res.status === 401 ? 'The token doesn’t match the one in ReLife' : `ReLife answered ${res.status}`))
   await chrome.storage.local.set({ lastSync: { at: Date.now(), ok: res.ok, status: res.status, ...(error ? { error: String(error).slice(0, 200) } : {}) } })
-  // 400 means ReLife can't read this batch, and it never will: drop it rather than retry it forever and block
-  // everything after it. Other failures (ReLife restarting, a wrong token) keep it for next time.
-  if (!empty && (res.ok || res.status === 400)) {
+  // A 4xx (a bad request, a page that sent something ReLife refuses) means this batch will never be accepted: drop it rather
+  // than retry it forever and block everything after it. Other failures (ReLife restarting, a wrong token) keep it for next time.
+  if (!empty && (res.ok || rejects(res.status))) {
     await chrome.storage.local.set({ pendingCourses: pendingCourses.slice(courses.length), pendingRules: pendingRules.slice(rules.length) })
     // Closed stretches are done; the open one keeps its id and is re-sent as it grows.
     const { queue: latest = [] } = await session.get()

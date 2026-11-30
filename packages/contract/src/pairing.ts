@@ -6,7 +6,7 @@ const PairKind = z.enum(['mac', 'extension', 'phone', 'browser'])
 
 /** POST /api/v1/pair/redeem: flow A, a QR secret or the typed XXXX-XXXX code. */
 export const PairRedeem = z.object({
-  secret: z.string().optional(),
+  secret: z.string().max(200).optional(),
   code: z.string().trim().min(8).max(16).optional(),
   kind: PairKind.optional(),
   name: z.string().trim().min(1).max(80).optional(),

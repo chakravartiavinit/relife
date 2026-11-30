@@ -67,7 +67,7 @@ final class PairingModel {
                                                         platform: "macOS \(v.majorVersion).\(v.minorVersion)")
             self.started = started
             state = .waiting
-            if opensBrowser, let url = URL(string: started.approveUrl) { NSWorkspace.shared.open(url) }
+            if opensBrowser, let url = ServerAddress.approvePage(started.approveUrl, server: server) { NSWorkspace.shared.open(url) }
             pollTask = Task { [weak self] in await self?.poll(client: client, started: started) }
         } catch ClientError.serverTooOld {
             state = .failed(Words.serverTooOld)
@@ -118,7 +118,7 @@ final class PairingModel {
 
     /// Opens the approve page again (the code stays the same).
     func openApprovePage() {
-        guard let started, let url = URL(string: started.approveUrl) else { return }
+        guard let started, let server, let url = ServerAddress.approvePage(started.approveUrl, server: server) else { return }
         NSWorkspace.shared.open(url)
     }
 

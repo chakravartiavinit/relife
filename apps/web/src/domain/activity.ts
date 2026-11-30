@@ -85,3 +85,69 @@ export function pageTitle(title: string | null | undefined, place: string) {
   if (t.length > 140) t = `${t.slice(0, 139)}…`
   return t
 }
+
+/**
+ * Seconds of one day per kind, counting each moment once per source: stretches of the same source that overlap (or
+ * repeat) are merged, and a source can't cover more than a day. A post of 500 overlapping 6-hour stretches is
+ * therefore worth at most the time it spans, not 3,000 hours.
+ */
+export function coveredSeconds(rows: { kind: ActivityKind; source: string; startedAt: Date; seconds: number }[]) {
+  const spans = new Map<string, { kind: ActivityKind; list: [number, number][] }>()
+  for (const r of rows) {
+    const key = `${r.source}|${r.kind}`
+    const g = spans.get(key) ?? spans.set(key, { kind: r.kind, list: [] }).get(key)!
+    const start = r.startedAt.getTime()
+    g.list.push([start, start + r.seconds * 1000])
+  }
+  const out = new Map<ActivityKind, number>()
+  for (const { kind, list } of spans.values()) out.set(kind, Math.min((out.get(kind) ?? 0) + mergedSeconds(list), 86_400))
+  return out
+}
+
+/** The seconds covered by these `[start, end]` millisecond spans, an overlap counted once. */
+function mergedSeconds(spans: [number, number][]) {
+  if (!spans.length) return 0
+  const list = [...spans].sort((a, b) => a[0] - b[0])
+  let total = 0, [from, to] = list[0]
+  for (const [s, e] of list.slice(1)) {
+    if (s > to) { total += to - from; from = s; to = e } else to = Math.max(to, e)
+  }
+  return Math.round((total + to - from) / 1000)
+}
+
+/** The seconds a set of stretches covers, an overlap counted once (no daily cap: for one item's or episode's total). */
+export function coveredSpan(rows: { startedAt: Date; seconds: number }[]) {
+  return mergedSeconds(rows.map((r) => [r.startedAt.getTime(), r.startedAt.getTime() + r.seconds * 1000]))
+}
+
+/** The part of a host a site owns: `img.crunchyroll.com` → `crunchyroll.com`, `news.bbc.co.uk` → `bbc.co.uk` (a short list-free guess). */
+function siteOf(host: string) {
+  const p = host.toLowerCase().replace(/\.$/, '').split('.')
+  const two = p.length >= 3 && p.at(-1)!.length === 2 && p.at(-2)!.length <= 3
+  return p.slice(two ? -3 : -2).join('.')
+}
+
+/**
+ * Image hosts of the big streaming and shop sites, whose pictures never live on the page's own domain. A cover fetched
+ * from one of these tells the page nothing (it doesn't run them), so an auto-added item may use it. Not shared CDNs such
+ * as akamaized.net or cloudfront.net: anyone can host there.
+ */
+const COVER_HOSTS = ['nflxso.net', 'nflxext.com', 'nflximg.net', 'media-amazon.com', 'primevideo.com', 'bamgrid.com', 'hotstarext.com', 'jiocinema.com', 'ytimg.com', 'mzstatic.com', 'huluim.com']
+
+/** Whether `url` is an address on the same site as `domain` (a page's host): a cover from anywhere else is not the page's own. */
+export function onSite(url: string, domain: string) {
+  try {
+    const u = new URL(url)
+    return /^https?:$/.test(u.protocol) && siteOf(u.hostname) === siteOf(domain.replace(/^www\./, ''))
+  } catch { return false }
+}
+
+/** A cover a page picked on its own may be fetched when it sits on the page's own site or on a known image host. */
+export function coverAllowed(url: string, domain: string) {
+  if (onSite(url, domain)) return true
+  try {
+    const u = new URL(url)
+    const h = u.hostname.toLowerCase()
+    return u.protocol === 'https:' && COVER_HOSTS.some((c) => h === c || h.endsWith(`.${c}`))
+  } catch { return false }
+}

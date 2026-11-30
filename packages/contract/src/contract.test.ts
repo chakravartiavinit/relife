@@ -57,6 +57,28 @@ test('an empty activity batch fills in empty lists', () => {
   assert.deepEqual(contract.ActivityBatch.parse({}), { segments: [], courses: [], rules: [] })
 })
 
+test('an activity batch refuses numbers a database column cannot hold, loose dates and an over-long pairing secret', () => {
+  const seg = { id: 'a', source: 'browser', domain: 'example.org', start: 1794474000000, end: '2026-11-12T09:12:30.000Z' }
+  const withCourse = (course: object) => ({ segments: [{ ...seg, meta: { course: { title: 'T', ...course } } }] })
+  assert.equal(contract.ActivityBatch.safeParse({ segments: [seg] }).success, true)
+  assert.equal(contract.ActivityBatch.safeParse(withCourse({ done: 4, total: 12 })).success, true)
+  assert.equal(contract.ActivityBatch.safeParse(withCourse({ done: 0, total: 99_999_999_999 })).success, false, 'total past 100,000')
+  assert.equal(contract.ActivityBatch.safeParse(withCourse({ done: 0.5, total: 12 })).success, false, 'a fraction')
+  assert.equal(contract.ActivityBatch.safeParse(withCourse({ done: -1 })).success, false, 'below 0')
+  const popup = { domain: 'example.org', title: 'T', url: 'https://example.org/c' }
+  assert.equal(contract.ActivityBatch.safeParse({ courses: [{ ...popup, total: 2_147_483_648 }] }).success, false, 'popup course total')
+  assert.equal(contract.ActivityBatch.safeParse({ segments: [{ ...seg, start: 'yesterday' }] }).success, false, 'a word for a date')
+  assert.equal(contract.ActivityBatch.safeParse({ segments: [{ ...seg, end: 1.5 }] }).success, false, 'a fractional epoch')
+  assert.equal(contract.ActivityBatch.safeParse({ segments: [{ ...seg, end: '2026-11-12T09:12:30+05:30' }] }).success, true, 'an offset is fine')
+  assert.equal(contract.PairRedeem.safeParse({ secret: 's'.repeat(201) }).success, false, 'a secret past 200 characters')
+  // Episode length and position land in integer columns: a fraction would be a 500 that wedges the queue.
+  const episode = (e: object) => withCourse({ episode: { episode: 'E1', number: 1, ...e } })
+  assert.equal(contract.ActivityBatch.safeParse(episode({ duration: 3000, position: 1200 })).success, true)
+  assert.equal(contract.ActivityBatch.safeParse(episode({ duration: 1500.5 })).success, false, 'a fractional duration')
+  assert.equal(contract.ActivityBatch.safeParse(episode({ position: 0.4 })).success, false, 'a fractional position')
+  assert.equal(contract.ActivityBatch.safeParse(episode({ position: 86_401 })).success, false, 'past a day')
+})
+
 test('a pack refuses a newer version, a money tracker, an http link and too many goals', () => {
   const base = JSON.parse(readFileSync(new URL('Pack.minimal.json', dir), 'utf8'))
   assert.equal(contract.Pack.safeParse(base).success, true)

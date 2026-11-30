@@ -34,7 +34,8 @@ export interface Stored extends Partial<Settings> {
 export type PairStatus = PairPoll | { status: 'slow' } | { status: 'error'; error?: string }
 
 export interface CallResult<T = unknown> { ok: boolean; status: number; data: T | null }
-export interface LastSync { at: number; ok: boolean; status: number; error?: string }
+/** `moved`: the address changed, so the saved token was cleared instead of being sent to it. */
+export interface LastSync { at: number; ok: boolean; status: number; error?: string; moved?: boolean }
 
 export interface ReLifeShared {
   DEFAULTS: Settings
@@ -45,6 +46,7 @@ export interface ReLifeShared {
   AREA_COLOR: Record<string, string>
   OFFLINE: string
   progressOf(done: unknown, total: unknown): { done: number; total: number } | null
+  rejects(status: number): boolean
   settings(): Promise<Settings>
   domainOf(url: string): string | null
   keyOf(url: string): string | null
@@ -56,7 +58,7 @@ export interface ReLifeShared {
   call<T = any>(s: Settings, path: string, init?: RequestInit): Promise<CallResult<T>>
   connect(server: string, token: string): Promise<LastSync>
   toast(text: string, tone?: string): void
-  /** Text from the address field → "http://host:port" (the default when empty, null when it isn't an address). */
+  /** Text from the address field → "https://host:port" ("http://" for this computer or a private network, or when typed; the default when empty, null when it isn't an address). */
   serverOf(text: string): string | null
   /** The match pattern Chrome asks the user to allow for this address. */
   hostPattern(server: string): string
