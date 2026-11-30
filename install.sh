@@ -76,6 +76,8 @@ write_env() {
   profiles="app"
   if [ "$ai" = y ] || [ "$ai" = Y ]; then profiles="app,ai"; fi
   model="${RELIFE_LOCAL_AI_MODEL:-qwen3:4b-instruct}"
+  # The file holds the database password: never create it readable by others, not even for a moment.
+  old_umask=$(umask); umask 077
   {
     echo "COMPOSE_PROFILES=$profiles"
     echo "POSTGRES_PASSWORD=$password"
@@ -87,6 +89,7 @@ write_env() {
     if [ -n "$trustproxy" ]; then echo "RELIFE_TRUST_PROXY=$trustproxy"; fi
     case "$profiles" in *ai*) echo "RELIFE_LOCAL_AI_MODEL=$model"; echo "LLM_DEFAULT=local:$model" ;; esac
   } > .env
+  umask "$old_umask"
   chmod 600 .env
   say "Wrote $DIR/.env"
 }

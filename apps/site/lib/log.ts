@@ -12,3 +12,5 @@ export function describeError(e: unknown): string {
 }
 
 export const logError = (what: string, e: unknown) => console.error(`${what}: ${describeError(e)}`)
+
+export const logWarn = (what: string) => console.warn(what)

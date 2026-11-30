@@ -17,6 +17,8 @@ case "$cmd" in
     exec tsx src/worker/index.ts
     ;;
   migrate)
+    # The default password is kept so an existing database still opens; say so, since a bare `docker compose up` uses it.
+    case "$DATABASE_URL" in postgres://relife:relife@*) echo "[relife] warning: the database password is the default \"relife\". Set a random POSTGRES_PASSWORD (docs/SELF_HOSTING.md, \"Change the database password\")." >&2 ;; esac
     exec tsx scripts/migrate.ts
     ;;
   signin)

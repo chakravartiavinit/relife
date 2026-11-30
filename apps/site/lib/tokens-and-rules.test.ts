@@ -80,13 +80,15 @@ test('join schema: trims and lowercases, drops unknown chips, rejects bad emails
   assert.equal(joinSchema.parse({ email: 'a@b.co', interests: [], platforms: [], ref: 'bad ref!' }).ref, undefined)
 })
 
-test('ipGroup: IPv6 is grouped by /64, IPv4 and mapped IPv4 stay as they are', () => {
+test('ipGroup: IPv6 is grouped by /48, IPv4 and mapped IPv4 stay as they are', () => {
   assert.equal(ipGroup('203.0.113.7'), '203.0.113.7')
   assert.equal(ipGroup('::ffff:203.0.113.7'), '203.0.113.7')
   assert.equal(ipGroup('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), ipGroup('2001:0db8:0001:0002::1'))
-  assert.equal(ipGroup('2001:db8:1:2::1'), '2001:db8:1:2::/64')
-  assert.equal(ipGroup('::1'), '0:0:0:0::/64')
-  assert.notEqual(ipGroup('2001:db8:1:2::1'), ipGroup('2001:db8:1:3::1'))
+  assert.equal(ipGroup('2001:db8:1:2::1'), '2001:db8:1::/48')
+  assert.equal(ipGroup('::1'), '0:0:0::/48')
+  // Every /64 of one /48 (what a free tunnel broker or a VPS hands out) counts as one visitor.
+  assert.equal(ipGroup('2001:db8:1:2::1'), ipGroup('2001:db8:1:ffff::9'))
+  assert.notEqual(ipGroup('2001:db8:1:2::1'), ipGroup('2001:db8:2:2::1'))
 })
 
 test('readJoinForm: a long source is cut to what the schema accepts', () => {

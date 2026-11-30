@@ -65,7 +65,7 @@ export function WaitlistForm({ expanded = false, tone = 'hero' }: { expanded?: b
     setAttr(next)
   }, [])
 
-  const done = state.status === 'done' && seen !== state
+  const done = (state.status === 'done' || state.status === 'delayed') && seen !== state
   const open = expanded || looksLikeEmail(email)
   const error = MESSAGES[state.status]
   const errId = `${id}-err`
@@ -84,7 +84,7 @@ export function WaitlistForm({ expanded = false, tone = 'hero' }: { expanded?: b
           <span className="ic"><Check size={22} strokeWidth={2.5} /></span>
           <div>
             <h3 ref={doneHeading} tabIndex={-1}>Check your inbox to confirm your spot.</h3>
-            <p>We sent a link to {state.email}.</p>
+            <p>{state.status === 'delayed' ? `We are busy right now. Your link to ${state.email} may take up to an hour to arrive.` : `We sent a link to ${state.email}.`}</p>
             <button type="button" onClick={() => { changeEmail.current = true; setSeen(state) }}>Wrong email? Change it</button>
           </div>
         </div>

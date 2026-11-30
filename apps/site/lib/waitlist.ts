@@ -6,13 +6,14 @@ import { CONSENT_VERSION, REFERRAL_CAP, SPOTS_PER_REFERRAL } from './config'
 import { hashToken, hmac, newRefCode, newToken } from './crypto'
 import { isDisposable } from './disposable'
 import { emailDriver } from './email'
-import { logError } from './log'
-import { isSelfReferral } from './referral'
-import { EMAIL_LIMITS, IP_LIMITS, ipGroup, isLimited } from './rate-limit'
+import { logError, logWarn } from './log'
+import { isFarmedReferral, isSelfReferral } from './referral'
+import { EMAIL_LIMITS, IP_LIMITS, SEND_LIMITS, ipGroup, isLimited } from './rate-limit'
 import type { JoinInput } from './validation'
 
 const DAY = 24 * 60 * 60_000
-export type JoinResult = 'sent' | 'rate_limited' | 'disposable'
+/** `queued`: stored, but the mail waits for the hourly cron because the site-wide send cap is used up. */
+export type JoinResult = 'sent' | 'queued' | 'rate_limited' | 'disposable'
 
 const attemptTimes = async (where: SQL) =>
   (await db().select({ at: waitlistAttempts.at }).from(waitlistAttempts).where(and(where, gt(waitlistAttempts.at, new Date(Date.now() - DAY))))).map((r) => r.at.getTime())
@@ -26,29 +27,48 @@ async function recordThenLimited(values: typeof waitlistAttempts.$inferInsert, w
   return isLimited(await attemptTimes(and(where, lt(waitlistAttempts.id, mine.id))!), limits)
 }
 
-/** The one write path for the signup form. Returns what to tell the visitor; the email is always "check your inbox". */
+/** Sends in the last hour, all visitors. Mail goes out only while this is under SEND_LIMITS. */
+const sentThisHour = () => attemptTimes(eq(waitlistAttempts.kind, 'send'))
+
+/**
+ * The one write path for the signup form. Returns what to tell the visitor; the email is always "check your inbox"
+ * (`sent`), or the same with a delay warning (`queued`) while the site-wide send cap is used up. In that case every
+ * signup is still stored as pending with `mail_queued_at` set, and the hourly cron mails it later (sendQueued), so a
+ * flood of fake signups delays real ones but can't lose them. `queued` is returned for every address in that window,
+ * whether new, pending, confirmed or over its own limit, so it tells a visitor nothing about an address.
+ */
 export async function joinWaitlist(input: JoinInput, ip: string): Promise<JoinResult> {
   const ipHash = hmac(ipGroup(ip))
   if (await recordThenLimited({ ipHash, kind: 'submit' }, and(eq(waitlistAttempts.ipHash, ipHash), eq(waitlistAttempts.kind, 'submit'))!, IP_LIMITS)) return 'rate_limited'
   if (isDisposable(input.email)) return 'disposable'
+  // Read before the write, so parallel requests can overshoot the cap by a few.
+  const capped = isLimited(await sentThisHour(), SEND_LIMITS)
+  if (capped) logWarn(`waitlist: the send cap of ${SEND_LIMITS[0].max} mails per hour is used up; new signups are stored and mailed later`)
+  const ok: JoinResult = capped ? 'queued' : 'sent'
 
   const emailHash = hmac(input.email)
   const [existing] = await db().select().from(t).where(eq(t.email, input.email))
   // Over the per-email send limit: look the same as success, send nothing (no enumeration, no mail bombing).
-  if (existing && isLimited(await attemptTimes(eq(waitlistAttempts.emailHash, emailHash)), EMAIL_LIMITS)) return 'sent'
+  if (existing && isLimited(await attemptTimes(eq(waitlistAttempts.emailHash, emailHash)), EMAIL_LIMITS)) return ok
 
   // A confirmed member's link is the one in their welcome mail. Issuing a new token here would kill it, and anyone
   // can type someone else's address, so for confirmed rows nothing is rotated: they just get a mail without a link.
   if (existing?.status === 'confirmed') {
+    if (capped) return ok // a courtesy mail: not worth queueing
     // Parallel submits all pass the check above: only the first recorded send mails.
-    if (await recordThenLimited({ ipHash, emailHash, kind: 'send' }, eq(waitlistAttempts.emailHash, emailHash), EMAIL_LIMITS)) return 'sent'
+    if (await recordThenLimited({ ipHash, emailHash, kind: 'send' }, eq(waitlistAttempts.emailHash, emailHash), EMAIL_LIMITS)) return ok
     await emailDriver().send(alreadyConfirmedEmail(existing.email, existing.refCode))
-    return 'sent'
+    return ok
   }
 
   const token = newToken()
   let row: Signup
   if (existing) {
+    if (capped) {
+      // Keep the link they may already have; one flag asks the cron for a fresh one. Setting it twice changes nothing.
+      await db().update(t).set({ mailQueuedAt: sql`coalesce(${t.mailQueuedAt}, now())` }).where(and(eq(t.id, existing.id), eq(t.status, 'pending')))
+      return ok
+    }
     // A re-submit of a pending address only rotates the link. It never touches who referred the row (set once, at creation) and it keeps
     // chips someone already chose, so typing another person's pending address can't change their signup.
     // The rotation is one conditional UPDATE: only one request per 2 minutes gets to issue a link, so parallel
@@ -56,31 +76,63 @@ export async function joinWaitlist(input: JoinInput, ip: string): Promise<JoinRe
     const [rotated] = await db().update(t).set({
       tokenHash: hashToken(token),
       tokenIssuedAt: new Date(),
+      mailQueuedAt: null,
       ...(existing.interests.length ? {} : { interests: input.interests }),
       ...(existing.platforms.length ? {} : { platforms: input.platforms }),
     }).where(and(eq(t.id, existing.id), sql`${t.tokenIssuedAt} < now() - ${EMAIL_LIMITS[0].windowMs}::float8 * interval '1 millisecond'`)).returning()
-    if (!rotated) return 'sent'
+    if (!rotated) return ok
     row = rotated
   } else {
-    const created = await insertSignup(input, token, ipHash, await resolveReferrer(input, ipHash))
+    const created = await insertSignup(input, token, ipHash, await resolveReferrer(input, ipHash), capped)
     // Lost a race with a parallel submit of the same address: that request saved its own token and sends the
     // email. Sending ours would mail a link whose hash was never stored.
-    if (!created) return 'sent'
+    if (!created) return ok
+    // Stored without a mail: the token above was never sent, sendQueued issues the real one.
+    if (capped) return ok
     row = created
   }
   await db().insert(waitlistAttempts).values({ ipHash, emailHash, kind: 'send' })
   await emailDriver().send(confirmEmail(row.email, token))
-  return 'sent'
+  return ok
+}
+
+/**
+ * Hourly cron: mails the signups that were stored while the send cap was used up, oldest first, as many as the cap has
+ * room for. Each gets a fresh link (the stored one was never sent). A mail that fails is queued again.
+ */
+export async function sendQueued() {
+  const room = SEND_LIMITS[0].max - (await sentThisHour()).length
+  if (room <= 0) return { sent: 0, failed: 0 }
+  const due = await db().select({ id: t.id, email: t.email, ipHash: t.ipHash }).from(t)
+    .where(and(eq(t.status, 'pending'), sql`${t.mailQueuedAt} is not null`)).orderBy(t.mailQueuedAt).limit(room)
+  let sent = 0, failed = 0
+  for (const row of due) {
+    const token = newToken()
+    // The conditional update claims the row, so two overlapping cron runs can't both mail it.
+    const [claimed] = await db().update(t).set({ tokenHash: hashToken(token), tokenIssuedAt: new Date(), mailQueuedAt: null })
+      .where(and(eq(t.id, row.id), eq(t.status, 'pending'), sql`${t.mailQueuedAt} is not null`)).returning()
+    if (!claimed) continue
+    try {
+      await db().insert(waitlistAttempts).values({ ipHash: row.ipHash ?? 'queued', emailHash: hmac(row.email), kind: 'send' })
+      await emailDriver().send(confirmEmail(claimed.email, token))
+      sent++
+    } catch (e) {
+      failed++
+      logError('queued confirmation email failed', e)
+      await db().update(t).set({ mailQueuedAt: new Date() }).where(eq(t.id, row.id))
+    }
+  }
+  return { sent, failed }
 }
 
 /** The new row, or null when another request inserted the same email first. */
-async function insertSignup(input: JoinInput, token: string, ipHash: string, referredBy: string | null): Promise<Signup | null> {
+async function insertSignup(input: JoinInput, token: string, ipHash: string, referredBy: string | null, queued = false): Promise<Signup | null> {
   for (let i = 0; i < 5; i++) {
     try {
       const [row] = await db().insert(t).values({
         email: input.email, tokenHash: hashToken(token), refCode: newRefCode(), referredBy,
         interests: input.interests, platforms: input.platforms, source: input.source ?? null, utm: input.utm ?? null,
-        consentVersion: CONSENT_VERSION, ipHash,
+        consentVersion: CONSENT_VERSION, ipHash, mailQueuedAt: queued ? new Date() : null,
       }).returning()
       return row
     } catch (e) {
@@ -93,12 +145,13 @@ async function insertSignup(input: JoinInput, token: string, ipHash: string, ref
   throw new Error('unreachable')
 }
 
-/** Who gets credit for this signup, or null. See isSelfReferral for what is refused. */
+/** Who gets credit for this signup, or null. See isSelfReferral and isFarmedReferral for what is refused. */
 async function resolveReferrer(input: JoinInput, ipHash: string): Promise<string | null> {
   if (!input.ref) return null
   const [r] = await db().select({ id: t.id, email: t.email, ipHash: t.ipHash }).from(t).where(eq(t.refCode, input.ref))
   if (!r || isSelfReferral({ referrerEmail: r.email, referrerIpHash: r.ipHash, email: input.email, ipHash })) return null
-  return r.id
+  const earlier = await db().select({ email: t.email, ipHash: t.ipHash }).from(t).where(eq(t.referredBy, r.id))
+  return isFarmedReferral(earlier, { email: input.email, ipHash }) ? null : r.id
 }
 
 /** A referrer's credit is the number of their confirmed friends (capped), recomputed so it can't drift. */

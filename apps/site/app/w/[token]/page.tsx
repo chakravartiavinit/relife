@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { ConfirmOnLoad, LeaveButton, ReferralBox } from '@/components/status-client'
+import { LeaveButton, ReferralBox } from '@/components/status-client'
 import { SimpleNav } from '@/components/simple-nav'
 import { SPOTS_PER_REFERRAL } from '@/lib/config'
 import { NAME, siteUrl } from '@/lib/site'
@@ -30,13 +30,11 @@ export default async function StatusPage({ params, searchParams }: { params: Pro
             <>
               <span className="sys">One last step</span>
               <h1 className="display" style={{ marginTop: 10, fontSize: 'clamp(30px, 6vw, 40px)' }}>Confirm your spot.</h1>
-              <ConfirmOnLoad token={token} />
-              <noscript>
-                <form method="post" action="/api/waitlist/confirm">
-                  <input type="hidden" name="token" value={token} />
-                  <button type="submit" className="btn ink" style={{ marginTop: 16 }}>Confirm my spot</button>
-                </form>
-              </noscript>
+              {/* Confirm only on a click (a POST), never on load: link scanners run a page's JavaScript, and a GET must not confirm anyone. */}
+              <form method="post" action="/api/waitlist/confirm">
+                <input type="hidden" name="token" value={token} />
+                <button type="submit" className="btn ink" style={{ marginTop: 16 }}>Confirm my spot</button>
+              </form>
             </>
           ) : (
             <>

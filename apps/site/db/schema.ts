@@ -21,6 +21,8 @@ export const waitlistSignups = pgTable('waitlist_signups', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   invitedAt: timestamp('invited_at', { withTimezone: true }),
+  // Set when the confirmation mail could not be sent at once (the site-wide hourly cap). The hourly cron sends it with a fresh link.
+  mailQueuedAt: timestamp('mail_queued_at', { withTimezone: true }),
 })
 
 // Rate limiting. Rows older than 24 h are deleted by the daily cron.
