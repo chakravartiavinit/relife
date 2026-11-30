@@ -49,6 +49,20 @@ test('AUTH-3/11: X-Forwarded-For is believed only when a proxy of ours is the on
   assert.equal(clientIp(cloud, { mode: 'cloud', env: { RELIFE_TRUST_PROXY: '1' } }), '9.9.9.9')
 })
 
+test('INFRA-1 residual gap, pinned: an nginx with keep-alive upstream and Host left at 127.0.0.1 is still trusted', () => {
+  // `proxy_http_version 1.1; proxy_set_header Connection "";` with Host rewritten to the upstream (nginx's default) and no
+  // X-Forwarded-For. The proxy sends no `Connection: close`, and Next adds `X-Forwarded-For: 127.0.0.1` and
+  // `X-Forwarded-Host` itself, exactly as it does for a browser on this Mac, so the request is byte for byte what a local
+  // browser sends and nothing in it can tell them apart. This is deliberately NOT refused (it would also refuse the real
+  // Mac). The defence is the operator's: the proxy must set Host and X-Forwarded-For, or RELIFE_ALLOWED_HOSTS /
+  // a public RELIFE_PUBLIC_URL turns trust off (docs/SELF_HOSTING.md). If this test starts failing, update that section.
+  const keepAliveNginx = h({ host: '127.0.0.1:3030', 'x-forwarded-for': '127.0.0.1', 'x-forwarded-host': '127.0.0.1:3030', 'x-forwarded-port': '3030', 'x-forwarded-proto': 'http' })
+  const env = { RELIFE_BIND: '127.0.0.1' }
+  assert.ok(loopbackTrusted(keepAliveNginx, { mode: 'self-host', env }), 'still trusted: indistinguishable from this Mac')
+  assert.ok(!loopbackTrusted(keepAliveNginx, { mode: 'self-host', env: { ...env, RELIFE_ALLOWED_HOSTS: 'relife.example.com' } }), 'the documented fix turns trust off')
+  assert.ok(!loopbackTrusted(h({ host: 'relife.example.com', 'x-forwarded-for': '203.0.113.9' }), { mode: 'self-host', env }), 'with Host and X-Forwarded-For set, as documented, it is not')
+})
+
 test('AUTH-5: only a typed address, bookmark or same-origin link mints; another port of this host does not', () => {
   const nav = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
   for (const site of ['none', 'same-origin']) assert.ok(isPageNavigation('GET', h({ ...nav, 'sec-fetch-site': site })), site)

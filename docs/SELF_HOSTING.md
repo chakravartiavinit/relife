@@ -150,9 +150,15 @@ Run `docker compose up -d` again after editing `.env`. Never make the proxy rewr
 
 **nginx needs more than the one-line `proxy_pass`.** nginx's default sends `Host: 127.0.0.1:3030` to the upstream and adds
 no `X-Forwarded-*` header. On a source install (`npm start`, `npm run service`) ReLife would take that for a browser on
-the server itself and sign every visitor in as you. Recent versions refuse that default (it speaks HTTP/1.0 with
-`Connection: close`, and a `RELIFE_PUBLIC_URL` on another host turns "trust this Mac" off), but do not rely on it: pass
-the real host, set `RELIFE_ALLOWED_HOSTS` and `RELIFE_PUBLIC_URL` as above, and use this block.
+the server itself and sign every visitor in as you.
+
+**Any reverse proxy (nginx, Apache, HAProxy, Traefik, a tunnel) must set `Host` to the public name and add
+`X-Forwarded-For`, or you must set `RELIFE_ALLOWED_HOSTS`, which turns "trust this Mac" off.** ReLife catches only some
+of the bad setups: nginx's default HTTP/1.0 upstream (`Connection: close`), a proxy that adds `Via`, `Forwarded`,
+`X-Real-IP` or similar headers, and a `RELIFE_PUBLIC_URL` on another host. A proxy that uses `proxy_http_version 1.1`
+with `Connection ""`, leaves `Host` at `127.0.0.1` and adds no `X-Forwarded-For` looks exactly like a browser on the
+server, and ReLife cannot tell the two apart. Do not rely on the checks above: set the headers and
+`RELIFE_ALLOWED_HOSTS`, and use this block.
 
 ```
 # nginx
