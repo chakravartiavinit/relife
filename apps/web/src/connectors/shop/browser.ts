@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { env } from '@/core/env'
 import { scopedUser } from '@/core/context'
-import { dataDir } from '@/core/paths'
+import { privateDataDir } from '@/core/paths'
 
 // One Chrome profile per app, kept in data/browser/<id> (git-ignored, like the key file). You log in
 // once in a visible window; syncs reuse the saved session in a hidden one. Uses your installed Chrome
@@ -14,9 +14,8 @@ import { dataDir } from '@/core/paths'
 // A member's logins live in their own folder, data/browser/<userId>/<id>; the owner keeps the original data/browser/<id>.
 const profileDir = (id: string) => {
   const who = scopedUser()
-  const dir = who && who.role !== 'owner' ? dataDir('browser', who.id, id) : dataDir('browser', id)
-  mkdirSync(dir, { recursive: true })
-  return dir
+  // 0700: the saved logins in a profile are only as safe as the folder (see PRIVACY.md).
+  return who && who.role !== 'owner' ? privateDataDir('browser', who.id, id) : privateDataDir('browser', id)
 }
 
 /** Where Chrome usually lives, after the one set in CHROME_PATH. */
@@ -84,7 +83,9 @@ const open = (g.__shopLogins ??= new Map<string, ChildProcess>())
 /**
  * Opens the login page in a plain Chrome window on the app's profile. Not driven by Playwright: bot walls
  * (MakeMyTrip's) spot a remote-controlled window and silently drop the login request. `--use-mock-keychain`
- * matches what the hidden sync windows use, so they can read the cookies this window saves. On a Mac, closing the
+ * matches what the hidden sync windows use (Playwright passes it too), so they can read the cookies this window saves. It is kept
+ * on purpose: with the real keychain the two kinds of window would need a macOS Keychain prompt and the same key, which is not
+ * tested here. The cookies are protected by the profile folder instead (0700, `privateDataDir`) and PRIVACY.md says so. On a Mac, closing the
  * window leaves Chrome running; pressing Connect quits it (closeLoginWindow), which writes the login to disk.
  */
 export async function openLoginWindow(id: string, url: string) {

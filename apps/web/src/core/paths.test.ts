@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { dataDir } from './paths'
+import { chmodSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dataDir, privateDataDir, tightenDataPermissions } from './paths'
 
 test('data lives at the repo root, not inside apps/web', () => {
   delete process.env.RELIFE_DATA_DIR
@@ -31,4 +33,22 @@ test('backups go to RELIFE_BACKUP_DIR, else backups/ at the repo root', async ()
   process.env.RELIFE_BACKUP_DIR = 'disk/relife'
   assert.equal(backupDir(), join(top, 'disk', 'relife'))
   delete process.env.RELIFE_BACKUP_DIR
+})
+
+test('privateDataDir makes the data folder and every level below it 0700; tightenDataPermissions closes what was left open', () => {
+  const mode = (p: string) => statSync(p).mode & 0o777
+  const root = mkdtempSync(join(tmpdir(), 'relife-paths-'))
+  process.env.RELIFE_DATA_DIR = join(root, 'data')
+  try {
+    const dir = privateDataDir('browser', 'u1', 'amazon')
+    assert.equal(dir, dataDir('browser', 'u1', 'amazon'))
+    for (const p of [dataDir(), dataDir('browser'), dataDir('browser', 'u1'), dir]) assert.equal(mode(p), 0o700, p)
+    // An older install: open folders and key files.
+    mkdirSync(dataDir('imports'), { mode: 0o755 }); chmodSync(dataDir('imports'), 0o755); chmodSync(dataDir(), 0o755)
+    writeFileSync(dataDir('secret.key'), 'k', { mode: 0o644 }); chmodSync(dataDir('secret.key'), 0o644)
+    writeFileSync(dataDir('vapid.json'), '{}'); chmodSync(dataDir('vapid.json'), 0o644)
+    tightenDataPermissions()
+    assert.deepEqual([mode(dataDir()), mode(dataDir('imports')), mode(dataDir('secret.key')), mode(dataDir('vapid.json'))], [0o700, 0o700, 0o600, 0o600])
+    tightenDataPermissions() // nothing missing is an error
+  } finally { delete process.env.RELIFE_DATA_DIR }
 })

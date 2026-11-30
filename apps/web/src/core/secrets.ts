@@ -1,12 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import { INSTANCE_ENV, MANAGED_ENV, integration, integrationScope, isInstanceKey, type Integration } from './integrations'
 import { envFor, setInstanceKeys, setUserKeys } from './env'
 import { ownerId } from './multi-user'
 import { HOST_LOCAL } from './platform'
-import { dataDir } from './paths'
+import { dataDir, privateDataDir, tightenDataPermissions } from './paths'
 import type { SetupField } from './types'
 
 // Keys typed into the Connect dialog are stored AES-256-GCM encrypted in connections.secrets_encrypted.
@@ -69,7 +69,7 @@ function key() {
   const file = keyFile()
   if (!existsSync(file)) {
     if (!mayCreateKey) throw new Error(`${file} is missing`)
-    mkdirSync(dataDir(), { recursive: true })
+    privateDataDir()
     // The worker and the web app can both get here on first run: 'wx' lets one win, the other reads its key.
     try {
       writeFileSync(file, randomBytes(32).toString('base64'), { mode: 0o600, flag: 'wx' })
@@ -77,6 +77,7 @@ function key() {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
     }
   }
+  tightenDataPermissions() // a key copied in by a restore or an older version may be open to others
   const k = Buffer.from(readFileSync(file, 'utf8').trim(), 'base64')
   // Read too early (the other process hasn't written yet) or a damaged file: never encrypt with a short key.
   if (k.length !== 32) throw new Error(`${file} must hold a 32-byte base64 key`)

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { generateVAPIDKeys, sendNotification } from 'web-push'
 import { Agent } from 'node:https'
@@ -8,7 +8,7 @@ import { db, schema } from '@/db'
 import type { NotifyCategory } from '@/domain/notify'
 import type { PushMessage } from '@/domain/push'
 import { env } from './env'
-import { dataDir } from './paths'
+import { dataDir, privateDataDir } from './paths'
 import { isPublicAddress, publicLookup } from './safe-fetch'
 
 // Web push: the second outbox channel. VAPID keys identify this server to the browsers' push services; each browser
@@ -36,7 +36,7 @@ export function vapidKeys(): VapidKeys {
   if (publicKey && privateKey) return { publicKey, privateKey }
   if (keys) return keys
   if (existsSync(vapidFile())) return (keys = readKeys())
-  mkdirSync(dataDir(), { recursive: true })
+  privateDataDir()
   const made = generateVAPIDKeys()
   try {
     writeFileSync(vapidFile(), JSON.stringify(made), { flag: 'wx', mode: 0o600 })

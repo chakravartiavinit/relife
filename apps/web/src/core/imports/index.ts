@@ -1,5 +1,5 @@
 import brand from '@relife/brand/brand.json'
-import { mkdir, open, rm, stat, statfs, appendFile } from 'node:fs/promises'
+import { open, rm, stat, statfs, appendFile } from 'node:fs/promises'
 import { and, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db, schema } from '@/db'
@@ -7,7 +7,7 @@ import { runAs } from '@/core/context'
 import { DEMO_MESSAGE, isDemo } from '@/core/demo'
 import { env } from '@/core/env'
 import { emitRawMany } from '@/core/ingest'
-import { dataDir } from '@/core/paths'
+import { dataDir, privateDataDir } from '@/core/paths'
 import { lockUser } from '@/core/recovery'
 import { linkStatements } from '@/core/statement-link'
 import { getUser, type User } from '@/core/user'
@@ -42,6 +42,9 @@ const KINDS: Record<ImportKind, ImportKindImpl> = {
   takeout: { preview: (file) => previewTakeout(file), emit: emitTakeout },
 }
 
+/** Uploads one person can have open at once (an upload not finished within a day is pruned). */
+export const MAX_OPEN_UPLOADS = 3
+
 const maxMb = () => Math.max(1, Number(env('RELIFE_IMPORT_MAX_MB')) || 2048)
 
 async function owned(user: User, id: string): Promise<ImportRow> {
@@ -60,11 +63,15 @@ export async function createImport(user: User, input: { kind: ImportKind; fileNa
       ? `A CSV can be up to ${limit} MB. This one is ${Math.ceil(input.size / 1048576)} MB: export a shorter period.`
       : `Files up to ${limit} MB are accepted. This one is ${Math.ceil(input.size / 1048576)} MB. Raise RELIFE_IMPORT_MAX_MB in .env and restart ${brand.name}.`)
   }
-  await mkdir(dataDir('imports'), { recursive: true })
+  privateDataDir('imports')
+  // Uploads still arriving will take their announced size too: count them, and cap how many one person may have open.
+  const pending = await db.select({ userId: I.userId, left: sql<number>`${I.sizeBytes} - ${I.receivedBytes}` }).from(I).where(eq(I.status, 'uploading'))
+  if (pending.filter((u) => u.userId === user.id).length >= MAX_OPEN_UPLOADS) throw new Error(`You have ${MAX_OPEN_UPLOADS} uploads waiting. Finish or remove one first.`)
   const fs = await statfs(dataDir('imports'))
-  if (fs.bavail * fs.bsize < input.size * 1.1) throw new Error(`Not enough free disk space for a ${Math.ceil(input.size / 1048576)} MB file (${brand.name} needs about 10% extra).`)
+  const free = fs.bavail * fs.bsize - pending.reduce((n, u) => n + Number(u.left), 0)
+  if (free < input.size * 1.1) throw new Error(`Not enough free disk space for a ${Math.ceil(input.size / 1048576)} MB file (${brand.name} needs about 10% extra).`)
   const [row] = await db.insert(I).values({ userId: user.id, kind: input.kind, fileName: input.fileName.slice(0, 200), sizeBytes: Math.round(input.size) }).returning({ id: I.id })
-  await mkdir(importDir(row.id), { recursive: true })
+  privateDataDir('imports', row.id)
   return { id: row.id, chunkBytes: CHUNK_BYTES }
 }
 
@@ -83,7 +90,7 @@ export async function appendChunk(user: User, id: string, offset: number, body: 
     if (offset !== row.receivedBytes) return { ok: false, status: 409, error: 'Out of order', expected: row.receivedBytes }
     if (offset + body.length > row.sizeBytes) return { ok: false, status: 400, error: 'More data than the file size announced' }
     const file = uploadPath(id)
-    await appendFile(file, '') // creates it
+    await appendFile(file, '', { mode: 0o600 }) // creates it
     const fh = await open(file, 'r+')
     try {
       await fh.truncate(offset) // a crash between write and the row update leaves a longer file: rewrite from the offset

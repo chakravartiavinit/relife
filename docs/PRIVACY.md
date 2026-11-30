@@ -22,7 +22,7 @@ Nothing syncs until you connect it in You → Connections. Each source declares 
 How a source connects, from what its Connect dialog asks for:
 
 - **Sign-in with the service** (OAuth): ReLife keeps the tokens encrypted.
-- **Browser sign-in** (shopping apps): you sign in once in a Chrome window; cookies stay in `data/browser/`.
+- **Browser sign-in** (shopping apps): you sign in once in a Chrome window; cookies stay in `data/browser/`, which only your account can open (mode 0700). Chrome is started with `--use-mock-keychain` so the visible login window and the hidden sync windows read the same cookies without a Keychain prompt; that means the cookie files are not encrypted by the operating system, so do not sync or copy `data/` anywhere you would not put a password.
 - **API key**: sent only to that service.
 - **Public username**: nothing secret.
 

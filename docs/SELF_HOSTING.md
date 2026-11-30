@@ -263,7 +263,7 @@ docker compose run --rm --no-deps web relife restore /backups/relife-backup-2026
 docker compose up -d
 ```
 
-It asks you to type `RESTORE relife`, takes a `pre-restore` safety backup of what is there first, restores in one
+Restore only a backup you made yourself: its database dump can carry SQL that runs as the database user. It asks you to type `RESTORE relife`, takes a `pre-restore` safety backup of what is there first, restores in one
 transaction (a failure leaves the old data), and puts the backup's `secret.key` and `vapid.json` in `/data` (a different existing key is kept as
 `secret.key.replaced-<time>`). `--yes` skips the question; `--force` restores even though the saved keys in the backup
 would not open with the key in effect (they then read as not saved). To move to a new install, start it first

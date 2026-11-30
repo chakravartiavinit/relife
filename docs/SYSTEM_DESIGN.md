@@ -422,6 +422,7 @@ The project was briefly called Savepoint, with its own crystal logo, in November
   `telegram`, 10 minutes). The people on a server can read none of each other's rows except through `core/party.ts`, the one
   allow-listed reader behind Party mode. Removing a person deletes their `users` row and the database cascades.
 - The key that encrypts saved connector keys lives in `data/secret.key` at the repo root (or `RELIFE_SECRET_KEY`). If it is missing while saved keys exist, ReLife refuses to start with a clear error instead of creating a new key.
+- `data/` and what it holds (uploads, health exports, browser profiles, library pictures, `secret.key`, `vapid.json`) are created owner-only (folders 0700, files 0600), and the worker tightens an older or restored copy at start. Chrome's cookies for the shopping apps are protected by that folder mode, not by the Keychain (`--use-mock-keychain`, see PRIVACY.md).
 - Telegram bot answers only chats a person linked (or the owner's legacy `TELEGRAM_ALLOWED_CHAT_ID`); an unlinked chat is told it is not linked to anyone.
 - LLM: account numbers and UPI handles masked in digests by default; parsing can run on a local model (`LLM_PARSE=local:...`). Read tools enforce user scope in code; no model-written SQL runs. New AI logs store operational metadata, not prompt or response excerpts. Providers still receive selected context.
 - Disk: FileVault on. Daily `pg_dump` to an encrypted folder.

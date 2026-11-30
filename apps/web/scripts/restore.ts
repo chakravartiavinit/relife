@@ -33,7 +33,7 @@ async function main() {
     log: (l) => console.log(l),
     confirm: async (expected) => {
       const rl = createInterface({ input: process.stdin, output: process.stdout })
-      try { return (await rl.question(`This replaces everything in the database. Type ${expected} to continue: `)).trim() === expected } finally { rl.close() }
+      try { return (await rl.question(`This replaces everything in the database, and a backup can carry SQL that runs as the database user: restore only a backup you made yourself. Type ${expected} to continue: `)).trim() === expected } finally { rl.close() }
     },
   })
   console.log(`\nRestored. ${r.readable} of ${r.total} saved keys readable.`)
