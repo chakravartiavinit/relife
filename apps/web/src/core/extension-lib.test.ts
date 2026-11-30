@@ -60,9 +60,10 @@ test('progressOf refuses a count too big for the server to store', () => {
   assert.equal(RL.progressOf(5, 100_001), null)
 })
 
-test('rejects: a batch the server will never accept is dropped, a sign-in or timing problem is kept', () => {
-  for (const status of [400, 404, 413, 422]) assert.equal(RL.rejects(status), true, String(status))
-  for (const status of [200, 401, 403, 408, 429, 500, 502, 0]) assert.equal(RL.rejects(status), false, String(status))
+test('rejects: only a batch the server will never read is dropped; every failure that can pass is kept and retried', () => {
+  for (const status of [400, 413, 422]) assert.equal(RL.rejects(status), true, String(status))
+  // 421 is a Host not yet in RELIFE_ALLOWED_HOSTS and 404/405 a misrouted proxy: config problems that get fixed.
+  for (const status of [200, 401, 403, 404, 405, 408, 409, 421, 429, 500, 502, 503, 0]) assert.equal(RL.rejects(status), false, String(status))
 })
 
 test('serverOf: https unless the host is this computer or a private network; http only when typed', () => {
@@ -78,6 +79,19 @@ test('serverOf: https unless the host is this computer or a private network; htt
   assert.equal(RL.serverOf('172.32.0.1'), 'https://172.32.0.1')
   assert.equal(RL.serverOf('192.168.1.5.example.com'), 'https://192.168.1.5.example.com')
   assert.equal(RL.serverOf('http://relife.example.com'), 'http://relife.example.com')
+  // IPv6 literals, home-network suffixes and single-word names are private too.
+  assert.equal(RL.serverOf('[::1]:3030'), 'http://[::1]:3030')
+  assert.equal(RL.serverOf('[fd00::5]:3030'), 'http://[fd00::5]:3030')
+  assert.equal(RL.serverOf('[fd7a:115c:a1e0::1]'), 'http://[fd7a:115c:a1e0::1]')
+  assert.equal(RL.serverOf('[fe80::1]:3030'), 'http://[fe80::1]:3030')
+  assert.equal(RL.serverOf('[2001:db8::1]:3030'), 'https://[2001:db8::1]:3030')
+  assert.equal(RL.serverOf('[fec0::1]'), 'https://[fec0::1]')
+  assert.equal(RL.serverOf('nas:3030'), 'http://nas:3030')
+  assert.equal(RL.serverOf('relife.lan'), 'http://relife.lan')
+  assert.equal(RL.serverOf('relife.home.arpa:3030'), 'http://relife.home.arpa:3030')
+  assert.equal(RL.serverOf('relife.internal'), 'http://relife.internal')
+  assert.equal(RL.serverOf('lan.example.com'), 'https://lan.example.com')
+  assert.equal(RL.serverOf('example.com.internal.evil.com'), 'https://example.com.internal.evil.com')
   assert.equal(RL.serverOf('HTTPS://Relife.Example.com/x?y#z'), 'https://relife.example.com')
 })
 
@@ -101,6 +115,18 @@ test('connect never sends the saved token to a new address', async () => {
     // A token typed or paired for the new address is used as before.
     assert.equal((await RL.connect('https://other.example.com', 'rlf_companion_new')).ok, true)
     assert.deepEqual(calls, [{ url: 'https://other.example.com/api/activity', auth: 'Bearer rlf_companion_new' }])
+    // Only the scheme changed (http to https for the same host): still a new address, so the token is cleared too.
+    stored.server = 'http://relife.lan:3030'
+    stored.token = 'rlf_companion_lan'
+    calls.length = 0
+    assert.equal((await RL.connect('https://relife.lan:3030', 'rlf_companion_lan')).moved, true)
+    assert.deepEqual(calls, [])
+    assert.equal(stored.token, '')
+    stored.server = 'https://other.example.com'
+    stored.token = 'rlf_companion_new'
+    calls.length = 0
+    assert.equal((await RL.connect('https://other.example.com', 'rlf_companion_new')).ok, true)
+    calls.length = 0
     // The same address with the same token is still just a test.
     assert.equal((await RL.connect('https://other.example.com', 'rlf_companion_new')).ok, true)
   } finally {

@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt, lte, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import type { Category } from '@/db/schema'
-import { appKey, classify, coveredSeconds, KIND_INFO, LIBRARY, onSite, pageTitle, type ActivityKind, type LibraryKind } from '@/domain/activity'
+import { appKey, classify, coveredSeconds, coveredSpan, coverAllowed, KIND_INFO, LIBRARY, pageTitle, type ActivityKind, type LibraryKind } from '@/domain/activity'
 import { requestJob } from './jobs'
 import { saveCover } from './library-images'
 import { persist } from './ingest'
@@ -139,13 +139,15 @@ export async function trackCourse(user: User, domain: string, path: string, c: C
   }
   if (!item) return null
   if (c.episode) await logEpisode(user, item.id, item.url ?? url, c.episode)
-  const [m] = await db.select({ s: sql<number>`coalesce(sum(${schema.activity.seconds}), 0)::int`, last: sql<Date | null>`max(${schema.activity.endedAt})` })
+  // Time on the item: stretches that overlap (a forged post can repeat one) count once.
+  const stretches = await db.select({ startedAt: schema.activity.startedAt, endedAt: schema.activity.endedAt, seconds: schema.activity.seconds })
     .from(schema.activity)
     .where(and(eq(schema.activity.userId, user.id), sql`${schema.activity.meta}->'course'->>'url' = ${item.url}`))
+  const m = { s: coveredSpan(stretches), last: stretches.reduce<Date | null>((a, r) => (!a || r.endedAt > a ? r.endedAt : a), null) }
   const meta = (item.meta ?? {}) as { manualMinutes?: number; current?: string; iconOnly?: boolean }
-  // The server fetches the picture, so one the page picked on its own (auto) must come from the page's own site.
+  // The server fetches the picture, so one the page picked on its own (auto) must come from its own site or a known image host.
   const cover = c.image ?? c.icon
-  const image = !item.image && cover && (!c.auto || onSite(cover, domain)) ? await saveCover(item.id, cover) : null
+  const image = !item.image && cover && (!c.auto || coverAllowed(cover, domain)) ? await saveCover(item.id, cover) : null
   const iconOnly = image ? !c.image : meta.iconOnly
   await db.update(schema.learningItems).set({
     minutesLogged: Math.round(m.s / 60) + (meta.manualMinutes ?? 0),
@@ -187,13 +189,14 @@ const episodeKey = (e: NonNullable<CourseInfo['episode']>) =>
 async function logEpisode(user: User, itemId: string, url: string, e: NonNullable<CourseInfo['episode']>) {
   const key = episodeKey(e)
   if (!key) return
-  const [w] = await db.select({ s: sql<number>`coalesce(sum(${schema.activity.seconds}), 0)::int` }).from(schema.activity).where(and(
+  const watched = await db.select({ startedAt: schema.activity.startedAt, seconds: schema.activity.seconds }).from(schema.activity).where(and(
     eq(schema.activity.userId, user.id),
     sql`${schema.activity.meta}->'course'->>'url' = ${url}`,
     e.number != null
       ? sql`(${schema.activity.meta}->'course'->'episode'->>'number')::int = ${e.number} and coalesce((${schema.activity.meta}->'course'->'episode'->>'season')::int, 1) = ${e.season ?? 1}`
       : sql`lower(${schema.activity.meta}->'course'->'episode'->>'episode') = ${(e.episode ?? '').toLowerCase()}`,
   ))
+  const w = { s: coveredSpan(watched) }
   const now = new Date()
   await db.insert(schema.libraryEpisodes).values({
     userId: user.id, itemId, key, title: e.episode?.slice(0, 200) ?? null, number: e.number ?? null, season: e.season ?? null,

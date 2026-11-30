@@ -71,3 +71,28 @@ test('onSite: a cover counts as the page\'s own only on the same site', async ()
   assert.ok(!onSite('javascript:alert(1)', 'crunchyroll.com'))
   assert.ok(!onSite('not a url', 'crunchyroll.com'))
 })
+
+test('coveredSpan: an item or episode counts overlapping stretches once, with no daily cap', async () => {
+  const { coveredSpan } = await import('./activity')
+  const at = (m: number) => new Date(Date.UTC(2026, 0, 1) + m * 60_000)
+  const row = (min: number, minutes: number) => ({ startedAt: at(min), seconds: minutes * 60 })
+  assert.equal(coveredSpan([]), 0)
+  assert.equal(coveredSpan([row(0, 10), row(0, 10), row(5, 10)]), 15 * 60)
+  assert.equal(coveredSpan([row(0, 10), row(20, 10)]), 20 * 60)
+  // Many days of watching add up past 24 hours.
+  assert.equal(coveredSpan(Array.from({ length: 5 }, (_, i) => row(i * 1440, 360))), 5 * 360 * 60)
+})
+
+test('coverAllowed: a cover the page picked must be on its own site or a known image host', async () => {
+  const { coverAllowed } = await import('./activity')
+  assert.ok(coverAllowed('https://img.crunchyroll.com/a.png', 'beta.crunchyroll.com'))
+  assert.ok(coverAllowed('https://occ-0-1-2.1.nflxso.net/dnm/api/a.jpg', 'netflix.com'))
+  assert.ok(coverAllowed('https://m.media-amazon.com/images/a.jpg', 'primevideo.com'))
+  assert.ok(coverAllowed('https://i.ytimg.com/vi/x/hq.jpg', 'youtube.com'))
+  assert.ok(!coverAllowed('http://m.media-amazon.com/images/a.jpg', 'primevideo.com'), 'https only for a known host')
+  assert.ok(!coverAllowed('https://attacker.example/a.png', 'netflix.com'))
+  assert.ok(!coverAllowed('https://nflxso.net.attacker.example/a.png', 'netflix.com'))
+  assert.ok(!coverAllowed('https://notnflxso.net/a.png', 'netflix.com'))
+  assert.ok(!coverAllowed('https://d111.cloudfront.net/a.png', 'netflix.com'), 'a shared CDN is not a known image host')
+  assert.ok(!coverAllowed('not a url', 'netflix.com'))
+})

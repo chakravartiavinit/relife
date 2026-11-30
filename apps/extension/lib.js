@@ -82,10 +82,12 @@
   const progressOf = (done, total) => (Number.isInteger(done) && Number.isInteger(total) && total > 1 && total <= MAX_COUNT && done >= 0 && done <= total ? { done, total } : null)
 
   /**
-   * Whether the server's answer means a batch can never be accepted, so it must be dropped rather than retried forever (it would
-   * block every stretch behind it). Any 4xx except a wrong or missing sign-in, a slow-down or a timeout, which can pass later.
+   * Whether the server's answer means this batch can never be accepted, so it must be dropped rather than retried forever (it
+   * would block every stretch behind it): bad request, too large, unprocessable. Every other failure is kept and retried,
+   * because it can pass: a wrong token (401, 403), a slow-down (429), a Host the server doesn't allow yet (421), a proxy that
+   * is misrouted (404, 405) or a server that is restarting (5xx).
    */
-  const rejects = (status) => status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status)
+  const rejects = (status) => status === 400 || status === 413 || status === 422
 
   /** Saves the address and token and tests them; the result is stored as `lastSync` and returned. */
   async function connect(serverText, tokenText) {
@@ -114,10 +116,23 @@
 
   const LOOPBACK = /^(127\.0\.0\.1|localhost)$/
 
-  /** Hosts that never cross the internet: loopback, `.local`, RFC 1918, link-local and Tailscale's 100.64/10. Plain http is fine there. */
+  /** An IPv6 literal that stays on this computer or its network: ::1, fe80::/10 and fd00::/8 (which holds Tailscale's fd7a:115c:a1e0::/48). Same as the Android app. */
+  function isPrivateV6(h) {
+    if (!/^[0-9a-f:]+$/.test(h) || !h.includes(':')) return false
+    if (h === '::1') return true
+    const first = h.startsWith(':') ? 0 : parseInt(h.split(':')[0], 16)
+    return (first & 0xffc0) === 0xfe80 || (first >> 8) === 0xfd
+  }
+
+  /**
+   * Hosts that never cross the internet: loopback, `.local`, `.lan`, `.home.arpa`, `.internal`, a single-label name (`nas`),
+   * RFC 1918, link-local, Tailscale's 100.64/10 and the IPv6 equivalents. Plain http is fine there.
+   */
   function isPrivateHost(host) {
-    const h = host.toLowerCase()
-    if (h === 'localhost' || h.endsWith('.local')) return true
+    const h = host.toLowerCase().replace(/^\[|\]$/g, '')
+    if (h.includes(':')) return isPrivateV6(h)
+    if (h === 'localhost' || /\.(local|lan|internal)$/.test(h) || h.endsWith('.home.arpa')) return true
+    if (/^[a-z][a-z0-9-]*$/.test(h)) return true
     const p = h.split('.').map(Number)
     if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255) || h.split('.').some((x) => !/^\d+$/.test(x))) return false
     const [a, b] = p

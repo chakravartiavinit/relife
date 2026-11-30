@@ -45,6 +45,9 @@ test('one activity post cannot poison the queue, stretch a day or flood the libr
     assert.equal((await post({ segments: [seg(99_999_999_999)] })).status, 400)
     assert.equal((await post({ courses: [{ domain: 'example.org', path: '/x', title: `${PREFIX} big`, url: 'https://example.org/x', total: 2_147_483_648 }] })).status, 400)
     assert.equal((await post({ segments: [{ ...seg(12), start: 'not a date' }] })).status, 400)
+    const withEpisode = (episode: object) => ({ ...seg(12), meta: { course: { title: `${PREFIX} big`, track: true, auto: true, episode: { episode: 'E1', number: 1, ...episode } } } })
+    assert.equal((await post({ segments: [withEpisode({ duration: 1500.5 })] })).status, 400, 'a fractional length is not a 500')
+    assert.equal((await post({ segments: [withEpisode({ position: 12.25 })] })).status, 400)
     assert.equal((await post({ segments: [seg(12)] })).status, 200)
   })
 
@@ -67,5 +70,19 @@ test('one activity post cannot poison the queue, stretch a day or flood the libr
     // Pressing "Track this" is not limited.
     assert.equal((await post({ courses: [{ domain: 'example.org', path: '/mine', title: `${PREFIX} mine`, url: 'https://example.org/mine', kind: 'course' }] })).status, 200)
     assert.equal((await added()).length, 6)
+  })
+
+  await t.test('time on a library item and on an episode counts overlapping stretches once', async () => {
+    const url = 'https://example.org/series/overlap'
+    const seg = (i: number) => ({
+      id: `${PREFIX}-ov-${i}`, source: 'browser', domain: 'example.org', path: '/watch/1', title: 'ep', start: at(900), end: at(910),
+      meta: { playing: true, course: { title: `${PREFIX} overlap`, url, track: true, kind: 'show', episode: { episode: 'E1', number: 1, season: 1, duration: 1500, position: 600 } } },
+    })
+    assert.equal((await post({ segments: Array.from({ length: 5 }, (_, i) => seg(i)) })).status, 200)
+    const [item] = await db.select().from(schema.learningItems).where(and(eq(schema.learningItems.userId, user.id), eq(schema.learningItems.title, `${PREFIX} overlap`)))
+    assert.equal(item.minutesLogged, 10, `minutesLogged was ${item.minutesLogged}, five copies of one 10-minute stretch are 10`)
+    const [ep] = await db.select().from(schema.libraryEpisodes).where(eq(schema.libraryEpisodes.itemId, item.id))
+    assert.equal(ep.watchedSec, 600, `watchedSec was ${ep.watchedSec}`)
+    await db.delete(schema.libraryEpisodes).where(eq(schema.libraryEpisodes.itemId, item.id))
   })
 })

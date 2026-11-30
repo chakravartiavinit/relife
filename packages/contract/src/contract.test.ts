@@ -71,6 +71,12 @@ test('an activity batch refuses numbers a database column cannot hold, loose dat
   assert.equal(contract.ActivityBatch.safeParse({ segments: [{ ...seg, end: 1.5 }] }).success, false, 'a fractional epoch')
   assert.equal(contract.ActivityBatch.safeParse({ segments: [{ ...seg, end: '2026-11-12T09:12:30+05:30' }] }).success, true, 'an offset is fine')
   assert.equal(contract.PairRedeem.safeParse({ secret: 's'.repeat(201) }).success, false, 'a secret past 200 characters')
+  // Episode length and position land in integer columns: a fraction would be a 500 that wedges the queue.
+  const episode = (e: object) => withCourse({ episode: { episode: 'E1', number: 1, ...e } })
+  assert.equal(contract.ActivityBatch.safeParse(episode({ duration: 3000, position: 1200 })).success, true)
+  assert.equal(contract.ActivityBatch.safeParse(episode({ duration: 1500.5 })).success, false, 'a fractional duration')
+  assert.equal(contract.ActivityBatch.safeParse(episode({ position: 0.4 })).success, false, 'a fractional position')
+  assert.equal(contract.ActivityBatch.safeParse(episode({ position: 86_401 })).success, false, 'past a day')
 })
 
 test('a pack refuses a newer version, a money tracker, an http link and too many goals', () => {

@@ -12,9 +12,11 @@ page) and sends it to **your own** ReLife on this computer. Nothing goes anywher
 2. Click the toolbar icon and press **Connect**. It opens the settings page, where the address defaults to
    `http://127.0.0.1:3030` (change it for a server on another computer; Chrome asks before the extension may reach it).
    A bare name such as `relife.example.com` means `https://`; only this computer and private-network addresses
-   (`192.168.…`, `10.…`, `.local`, Tailscale's `100.64–127.…`) default to `http://`, and any other plain-`http` server
+   (`192.168.…`, `10.…`, `.local`, `.lan`, `.home.arpa`, `.internal`, a single-word name such as `nas`, IPv6 `::1`, `fe80::` and `fd…`,
+   Tailscale's `100.64–127.…`) default to `http://`, and any other plain-`http` server
    must be typed as `http://…`. Changing the address clears the saved token (the token belongs to the server it came
-   from), so connect again or paste the new server's token.
+   from), so connect again or paste the new server's token. Since 0.8.1 even a change of scheme counts: switching
+   `http://host` to `https://host` (or back) for the same host also clears the token.
    Press **Connect** there: the page shows an 8-character code.
 3. In the app, open **You › Connections → Laptop activity → Connect the Chrome extension** and type the code. The
    settings page notices within a couple of seconds, stores the sign-in and says **Connected**. (**Open the approve page**
@@ -120,8 +122,9 @@ tabs that were already open. Chrome keeps the old copy running in open tabs unti
 and no longer logs "Extension context invalidated", but it doesn't track either.
 
 Uploads are clipped to what the server accepts, so an unusually long page title can't block the queue, and a long
-offline backlog goes out in batches. A batch the server refuses with a 4xx other than 401, 403, 408 or 429 is dropped
-instead of being retried, so one bad stretch can never hold up the rest.
+offline backlog goes out in batches. A batch the server refuses with a 400, 413 or 422 is dropped instead of
+being retried, so one bad stretch can never hold up the rest; any other failure (a 401, a 404, a 421 for a Host the server
+doesn't allow yet, a 5xx) is kept and retried.
 
 ## Developing
 

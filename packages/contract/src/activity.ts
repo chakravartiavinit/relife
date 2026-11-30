@@ -30,7 +30,7 @@ const BrowserSegment = z.object({
       auto: z.boolean().optional(),
       episode: z.object({
         episode: z.string().max(200).optional(), number: z.number().int().min(0).max(100_000).optional(), season: z.number().int().min(0).max(1000).optional(),
-        duration: z.number().min(0).max(86_400).optional(), position: z.number().min(0).max(86_400).optional(),
+        duration: z.number().int().min(0).max(86_400).optional(), position: z.number().int().min(0).max(86_400).optional(),
       }).optional(),
     }).optional(),
   }).optional(),
