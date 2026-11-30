@@ -148,6 +148,31 @@ relife.example.com {
 
 Run `docker compose up -d` again after editing `.env`. Never make the proxy rewrite `Host` to `localhost`.
 
+**nginx needs more than the one-line `proxy_pass`.** nginx's default sends `Host: 127.0.0.1:3030` to the upstream and adds
+no `X-Forwarded-*` header. On a source install (`npm start`, `npm run service`) ReLife would take that for a browser on
+the server itself and sign every visitor in as you. Recent versions refuse that default (it speaks HTTP/1.0 with
+`Connection: close`, and a `RELIFE_PUBLIC_URL` on another host turns "trust this Mac" off), but do not rely on it: pass
+the real host, set `RELIFE_ALLOWED_HOSTS` and `RELIFE_PUBLIC_URL` as above, and use this block.
+
+```
+# nginx
+server {
+    server_name relife.example.com;
+    # listen 443 ssl; ssl_certificate ...; (your TLS setup)
+    client_max_body_size 16m;
+    location / {
+        proxy_pass http://127.0.0.1:3030;
+        proxy_set_header Host $host;                                   # never the default, never localhost
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+With `RELIFE_ALLOWED_HOSTS` set, "trust this Mac" is off and every browser, including the one on the server, connects by
+pairing (`npm run signin` on the server prints the first link). Docker installs are not affected: the container listens
+on every address, so loopback trust is already off.
+
 **Your home network (LAN).** Set `RELIFE_LISTEN=0.0.0.0` and `RELIFE_ALLOWED_HOSTS=192.168.1.20` (the address you
 type in the browser), then `docker compose up -d`. This is plain HTTP, so keep it to a network you trust.
 
@@ -163,7 +188,9 @@ Compose reads `.env` for itself, and passes it on to the containers, so connecto
 | `RELIFE_LISTEN` | `127.0.0.1` | Which address the web port is published on. `0.0.0.0` is your whole network. |
 | `RELIFE_PORT` | `3030` | The port on the host. |
 | `RELIFE_ALLOWED_HOSTS` | empty | Names or addresses ReLife may be opened on, besides localhost and `*.ts.net`. `*.example.com` matches subdomains. |
-| `RELIFE_PUBLIC_URL` | empty | The address a phone should open (sign-in links, QR codes, Telegram buttons). |
+| `RELIFE_PUBLIC_URL` | empty | The address a phone should open (sign-in links, QR codes, Telegram buttons). A name other than this Mac's or Tailscale's also turns off "trust this Mac", because a reverse proxy is in front. |
+| `RELIFE_TRUST_PROXY` | empty | `1` says a load balancer you run is the only way in, so its `X-Forwarded-For` is the visitor's address (rate limits, "where the request came from"). Without it, the header is believed only when ReLife listens on this machine alone. |
+| `RELIFE_EXTENSION_IDS` | empty | Comma-separated Chrome extension ids allowed to pair. Empty: any extension may ask (it still needs a code). |
 | `RELIFE_VAPID_PUBLIC_KEY`, `RELIFE_VAPID_PRIVATE_KEY` | empty | Keys for browser notifications. Empty: ReLife makes `/data/vapid.json` on first use. Set them to keep notifications working when you move to a new machine. |
 | `RELIFE_TIMEZONE`, `RELIFE_BASE_CURRENCY`, `RELIFE_USER_NAME` | `Asia/Kolkata`, `INR`, `Me` | Used once, when the first user is created. |
 | `RELIFE_LOCAL_AI_MODEL` | `qwen3:4b-instruct` | The model the `ai` profile downloads. |
