@@ -118,6 +118,21 @@ test('one message fans out to Telegram and push, with the rules applied once', {
     assert.equal((await rows())[0].status, 'done')
   })
 
+  await t.test('notify() sends at once even when the app clock is a little behind the database clock', async (st) => {
+    // The row used to take the database's now() and the flush a JS Date. A database a few ms ahead (another host, or the
+    // microseconds a JS Date drops) made the new row "not due yet", so it waited for the next minute tick. CI caught it.
+    await reset(); setTelegram(true); await setPush(true)
+    st.mock.timers.enable({ apis: ['Date'], now: Date.now() - 5 })
+    try {
+      await outbox.notify(user, 'events', { text: 'clock', ref: 'test:clock' })
+      await outbox.notify(user, 'reminders', { text: '⏰ <b>Vitamin D</b>', buttons, ref: 'other:clock' })
+    } finally {
+      st.mock.timers.reset()
+    }
+    const byRef = Object.fromEntries((await rows()).map((r) => [r.ref, r.status]))
+    assert.deepEqual(byRef, { 'test:clock': 'done', 'other:clock': 'sent' }, 'a new message waited for the next minute tick')
+  })
+
   await t.test('repeats: Telegram deletes and resends, push resends with the same tag and renotify; an answer on either stops both', async () => {
     await reset(); setTelegram(true); await setPush(true)
     await outbox.notify(user, 'reminders', { text: '⏰ <b>Vitamin D</b>', buttons, ref: 'other:1' })

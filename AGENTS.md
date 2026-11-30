@@ -394,10 +394,28 @@ npm workspaces (no Turborepo). Run everything from the repo root; root scripts d
     `npm run brand:check`, a migration check (`drizzle-kit generate` must produce nothing new), and on a Mac with `swift` installed, `swift test` when `apps/mac` or
     `packages/contract/fixtures` changed.
   - Don't bypass them with `--no-verify`; fix the cause.
-- CI is meant to run the pre-commit rules over the whole PR diff, tokens, brand, typecheck, `npm test`, the PostgreSQL
-  integration tests (`npm run test:integration -w apps/web` after `npm run mock:seed`), `next build` for web and site and
-  the extension pack. Workflow files are added in their own commit (the Git token may lack the `workflow` scope);
-  Dependabot (`.github/dependabot.yml`) sends weekly grouped updates.
+- CI (GitHub Actions) runs the same checks on every PR, so a skipped hook is still caught:
+  - `.github/workflows/ci.yml`: the pre-commit rules over the whole PR diff, tokens, brand, actionlint, typecheck,
+    `npm test`, the PostgreSQL integration tests (`npm run test:integration -w apps/web` after `npm run mock:seed -- 42`),
+    `next build` for web and site, the extension pack, `swift test` for ReLifeKit in a `swift:6.2` Linux container, and
+    the Android job (`./gradlew testDebugUnitTest lintDebug assembleDebug`, run when `.github/ci/touches.sh` finds a change
+    to `apps/android`, the contract fixtures, tokens, brand or CI). Make `ci-ok` the one required status check. Every PR
+    check lives in `ci.yml`: a path-filtered workflow cannot be required, so it could not block a merge.
+  - The hygiene range is the whole PR (`.github/ci/base-sha.sh`: the merge commit's first parent), never only the last push.
+  - `.github/workflows/android.yml`: an `android-v*` tag builds the signed release APK and attaches it to a GitHub release.
+  - Every check must be able to fail. `npm run ci:selftest` (`.github/ci/selftest.test.mjs`, the `selftest` job) breaks
+    each one on purpose in a throwaway copy of the tree and expects it to fail for that reason: the pre-commit rules,
+    tokens, brand, the extension version, actionlint, typecheck, `npm test` (a new folder, a `.tsx` test, a file that
+    throws on import, a shared package), the integration wiring, the test gate, the clean-tree check, the PR range, the
+    Android scope, `ci-ok` and each pre-push step. `CI_SELFTEST_NATIVE=1` adds the Swift and Gradle cases in Docker; the `mac` and `android` jobs run
+    those natively. When you add a check, add a case that proves it fails.
+  - `.github/ci/test-gate.mjs` wraps the test commands: it fails when no test ran, and `--no-skips` (the integration
+    job) fails on any skipped test, so a missing `RELIFE_*_INTEGRATION` flag or a missing `pg_dump` cannot pass as
+    "skipped". `ci-ok` (`.github/ci/ci-ok.mjs`) fails on any job that did not succeed, including an unexpected skip.
+  - Workflow files go in their own commit (the Git token may lack the `workflow` scope). Dependabot
+    (`.github/dependabot.yml`) sends weekly grouped updates.
+- `npm test -w apps/web` runs every `src/**/*.test.ts` it finds (the `*.integration.test.ts` files skip themselves
+  unless their `RELIFE_*_INTEGRATION` flag is set), so a test in a new folder needs no script change.
 - Commit only files related to the change. Review `git status` and `git diff --cached` before
   committing; never use `git add -A` blindly.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, `test:`),

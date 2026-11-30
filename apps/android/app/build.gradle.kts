@@ -67,6 +67,8 @@ android {
         unitTests.all {
             // The contract tests decode the very files the Swift tests and the web tests use. No copies.
             it.systemProperty("contractFixtures", contractFixtures.absolutePath)
+            // Declared as an input: without it Gradle reuses an UP-TO-DATE or cached pass after a fixture changes.
+            it.inputs.dir(contractFixtures).withPropertyName("contractFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
 }

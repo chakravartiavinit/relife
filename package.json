@@ -33,6 +33,7 @@
     "brand:swift": "node packages/brand/swift.mjs",
     "brand:check": "node packages/brand/check.mjs",
     "contract:check": "npm test -w @relife/contract",
+    "ci:selftest": "node --test --test-concurrency=1 .github/ci/selftest.test.mjs",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "engines": {
