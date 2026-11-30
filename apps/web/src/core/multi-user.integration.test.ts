@@ -365,6 +365,74 @@ RRULE:FREQ=DAILY') returning id`
     } finally { await sql`delete from pairings where id = ${req.id}` }
   })
 
+  await t.test('AUTH-4: /api/health lists connectors only to a signed-in full session, and only that person’s', async () => {
+    const { healthReport: GET } = await import('./health-report')
+    const bCompanion = await createDevice({ userId: B.id, kind: 'extension', name: 'B extension', scopes: ['companion'] })
+    await sql`insert into connections (user_id, connector_id, enabled, status) values (${B.id}, 'bea-only-connector', true, 'ok') on conflict do nothing`
+    const get = async (token?: string) => (await GET(new Request('http://127.0.0.1:3030/api/health', { headers: token ? { authorization: `Bearer ${token}` } : {} }))).json() as Promise<{ db: boolean; connectors?: { connector: string }[] }>
+    try {
+      const anon = await get()
+      assert.equal(anon.db, true)
+      assert.equal(anon.connectors, undefined, 'a forged loopback Host from the LAN gets no connector list')
+      assert.equal((await get(bCompanion.token)).connectors, undefined, 'a low-scope token neither')
+      const mine = (await get(b.token)).connectors ?? []
+      assert.deepEqual(mine.map((c) => c.connector), ['bea-only-connector'], 'a member sees their own connectors only')
+      assert.ok(!(await get(a.token)).connectors?.some((c) => c.connector === 'bea-only-connector'), 'and the owner does not see the member’s')
+    } finally {
+      await sql`delete from connections where user_id = ${B.id}`
+      await sql`delete from devices where id = ${bCompanion.device.id}`
+    }
+  })
+
+  await t.test('AUTH-10: an unclaimed pairing request reaches full streams, never a companion stream', async () => {
+    const { subscribe, publish } = await import('./auth/events')
+    const heard: Record<string, string[]> = { full: [], companion: [] }
+    const stops = await Promise.all([
+      subscribe({ userId: A.id, deviceId: a.device.id, full: true, send: (e) => heard.full.push(e.type) }),
+      subscribe({ userId: A.id, deviceId: 'extension-stream', full: false, send: (e) => heard.companion.push(e.type) }),
+    ])
+    try {
+      await publish({ userId: null, event: { type: 'pairing', id: '00000000-0000-4000-8000-0000000000aa', status: 'pending' } as never })
+      await new Promise((r) => setTimeout(r, 400))
+      assert.deepEqual(heard.full, ['pairing'])
+      assert.deepEqual(heard.companion, [], 'a stolen extension token learns nothing about who is connecting')
+      await publish({ userId: A.id, event: { type: 'ping' } as never }) // the person’s own events still reach both
+      await new Promise((r) => setTimeout(r, 400))
+      assert.deepEqual(heard.companion, ['ping'])
+    } finally { for (const stop of stops) stop() }
+  })
+
+  await t.test('AUTHZ-3: a companion quick log gets no running total back; a full device still does', async () => {
+    const { postAction } = await import('./v1/today')
+    const bCompanion = await createDevice({ userId: B.id, kind: 'extension', name: 'B extension', scopes: ['companion'] })
+    const log = async (token: string) => {
+      const r = await postAction(new Request('http://127.0.0.1:3030/api/v1/today/actions', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'log', text: 'water 250' }) }))
+      assert.equal(r.status, 200)
+      return ((await r.json()) as { message: string }).message
+    }
+    try {
+      assert.equal(await log(bCompanion.token), 'Logged.')
+      assert.match(await log(b.token), /today$/, 'the signed-in person’s own screens show the total')
+    } finally { await sql`delete from devices where id = ${bCompanion.device.id}` }
+  })
+
+  await t.test('AUTHZ-4: with several people and nobody resolved, the shared-AI check refuses instead of being skipped', async () => {
+    const { generate } = await import('@/ai/run')
+    const { AI_OFF_MESSAGE } = await import('./multi-user')
+    asRequest({}) // no cookie, no bearer, no runAs: getUser() throws on a server with two people
+    await assert.rejects(() => generate('chat', 'test', { prompt: 'hi' } as never), { message: AI_OFF_MESSAGE })
+  })
+
+  await t.test('AUTHZ-5: the sync peek is about the person it is given, not whoever the request resolves to', async () => {
+    const { loadSyncPeek } = await import('./peek/sync')
+    await sql`insert into connections (user_id, connector_id, enabled, status) values (${B.id}, 'github', true, 'ok') on conflict do nothing`
+    try {
+      // The request resolves to A; the peek is asked for B.
+      const peek = await runAs(A, () => loadSyncPeek(bUser))
+      assert.deepEqual(peek.connections.map((c) => c.id), ['github'], 'only B’s connection')
+    } finally { await sql`delete from connections where user_id = ${B.id}` }
+  })
+
   await t.test('Telegram: a typed chat id is the owner’s; unlinking does not hand the .env chat back; a member never inherits it', async () => {
     const { chatIdOf } = await import('./notify')
     const { redeemLinkCode, createLinkCode, unlinkTelegram, setTypedChat, userForChat } = await import('./telegram-link')
