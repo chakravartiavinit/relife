@@ -33,6 +33,14 @@ public enum ServerAddress {
         return loopback.contains(host) || loopback.contains("[\(host)]")
     }
 
+    /// The approve page the server named, only when it is a web page on the server we are pairing with: a hostile
+    /// server must not make the Mac open another app's URL scheme or a file.
+    public static func approvePage(_ text: String, server: URL) -> URL? {
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), host == server.host?.lowercased() else { return nil }
+        return url
+    }
+
     /// The Keychain account for a server: its origin without a trailing slash.
     public static func origin(_ url: URL) -> String {
         var s = url.absoluteString

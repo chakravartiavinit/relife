@@ -30,6 +30,17 @@ struct LinkTests {
         #expect(ServerAddress.origin(URL(string: "http://127.0.0.1:3030/")!) == "http://127.0.0.1:3030")
     }
 
+    @Test("the approve page opens only as a web page on the server being paired with")
+    func approvePage() {
+        let server = URL(string: "https://relife.example.com")!
+        #expect(ServerAddress.approvePage("https://relife.example.com/pair/approve?r=1", server: server) != nil)
+        #expect(ServerAddress.approvePage("https://Relife.Example.com:8443/pair/approve", server: server) != nil)
+        #expect(ServerAddress.approvePage("file:///Applications/Calculator.app", server: server) == nil)
+        #expect(ServerAddress.approvePage("tel:+15551234", server: server) == nil)
+        #expect(ServerAddress.approvePage("https://evil.example.net/pair/approve", server: server) == nil)
+        #expect(ServerAddress.approvePage("not a url", server: server) == nil)
+    }
+
     @Test("connect codes normalize look-alikes and format as XXXX-XXXX")
     func codes() {
         #expect(ConnectCode.normalize("k7fq-2m9x") == "K7FQ2M9X")
