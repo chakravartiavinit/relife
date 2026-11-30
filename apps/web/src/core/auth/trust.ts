@@ -11,7 +11,10 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 export const isLoopbackHost = (host: string | null) => !!host && LOOPBACK.has(hostName(host))
 
 /** Set by a proxy or tunnel in front of the app. A request carrying any of them did not come straight from this Mac. */
-const PROXY_HEADERS = ['forwarded', 'tailscale-user-login', 'cf-connecting-ip', 'x-real-ip']
+const PROXY_HEADERS = [
+  'forwarded', 'tailscale-user-login', 'cf-connecting-ip', 'x-real-ip', 'via', 'x-forwarded-server', 'true-client-ip', 'x-client-ip',
+  'x-cluster-client-ip', 'cf-ray', 'cdn-loop', 'x-amzn-trace-id', 'x-forwarded-ssl', 'front-end-https',
+]
 const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 /**
@@ -23,9 +26,20 @@ export function hasProxyHeaders(h: Headers) {
   if (PROXY_HEADERS.some((n) => h.get(n) !== null)) return true
   const xff = h.get('x-forwarded-for')
   if (xff && xff.split(',').some((ip) => !LOOPBACK_IPS.has(ip.trim()))) return true
+  // Next fills in `http` for a plain connection; `https` can only have been said by something that ended TLS in front of us.
+  if (first(h.get('x-forwarded-proto'))?.toLowerCase() === 'https') return true
   const fwdHost = h.get('x-forwarded-host')
   return !!fwdHost && fwdHost.trim().toLowerCase() !== (h.get('host') ?? '').trim().toLowerCase()
 }
+
+/**
+ * A proxy that adds nothing: nginx's default `proxy_pass http://127.0.0.1:3030;` sends `Host: 127.0.0.1:3030` and no
+ * X-Forwarded-* at all (Next then fills in `X-Forwarded-For: 127.0.0.1`, the proxy's own address, exactly as for a browser on
+ * this Mac). Its one tell is `Connection: close`, because it speaks HTTP/1.0 to the upstream; a browser keeps its connection
+ * open. A proxy configured with upstream keep-alive hides even that, which is why the docs ask for a Host, X-Forwarded-For and
+ * RELIFE_ALLOWED_HOSTS, and why `trustPossible` is off once RELIFE_PUBLIC_URL names another host.
+ */
+const closesConnection = (h: Headers) => /(^|,)\s*close\s*(,|$)/i.test(h.get('connection') ?? '')
 
 /**
  * "Trust this Mac": a loopback Host and no proxy headers get a browser device without asking. `tailscale serve`
@@ -35,7 +49,7 @@ export function hasProxyHeaders(h: Headers) {
  */
 export function loopbackTrusted(h: Headers, opts: { mode?: Mode; requireSignIn?: boolean; env?: Env } = {}) {
   if ((opts.mode ?? mode()) !== 'self-host' || opts.requireSignIn || !trustPossible(opts.env)) return false
-  return isLoopbackHost(h.get('host')) && !hasProxyHeaders(h)
+  return isLoopbackHost(h.get('host')) && !hasProxyHeaders(h) && !closesConnection(h)
 }
 
 type Env = Record<string, string | undefined>
@@ -62,7 +76,17 @@ export function bindIsLoopback(env: Env = process.env) {
  * trust off; every browser then connects by pairing (`npm run signin` on the Mac prints the first link).
  */
 export function trustPossible(env: Env = process.env) {
-  return !env.RELIFE_ALLOWED_HOSTS?.trim() && bindIsLoopback(env)
+  return !env.RELIFE_ALLOWED_HOSTS?.trim() && bindIsLoopback(env) && !publicUrlIsElsewhere(env)
+}
+
+/** A RELIFE_PUBLIC_URL that is another host than this Mac (a Tailscale name aside) says a reverse proxy or tunnel is in front. */
+function publicUrlIsElsewhere(env: Env) {
+  const url = env.RELIFE_PUBLIC_URL?.trim()
+  if (!url) return false
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    return !(LOOPBACK.has(host) || LOOPBACK.has(`[${host}]`) || host.endsWith('.ts.net'))
+  } catch { return true }
 }
 
 /**
@@ -77,17 +101,29 @@ export function isPageNavigation(method: string, h: Headers) {
   const mode = h.get('sec-fetch-mode')
   const dest = h.get('sec-fetch-dest')
   if (site === null && mode === null && dest === null) return /\btext\/html\b/i.test(h.get('accept') ?? '')
-  return site !== 'cross-site' && (mode === 'navigate' || dest === 'document') && (mode ?? 'navigate') === 'navigate' && (dest ?? 'document') === 'document'
+  // `same-site` (another port of this host) is not the person typing the address: only `same-origin` and `none` are.
+  return (site === null || site === 'same-origin' || site === 'none') && (mode === 'navigate' || dest === 'document') && (mode ?? 'navigate') === 'navigate' && (dest ?? 'document') === 'document'
 }
 
 /**
- * A known proxy puts the real address in X-Forwarded-For: Tailscale (`*.ts.net`) in self-host, any host in cloud. The
- * client can write that header too and the proxy adds to it, so the address is the rightmost hop that is not this
- * machine (the one our own proxy wrote), never the first. 'local' when there is none to trust.
+ * Whether only a proxy of ours can reach the server, so that the rightmost X-Forwarded-For hop is one it wrote: the server
+ * listens on loopback (a source install, or Docker published on 127.0.0.1: compose passes RELIFE_LISTEN), or the operator
+ * says so with RELIFE_TRUST_PROXY=1 (a cloud deployment behind a load balancer). With a wide bind anyone can send the header.
  */
-export function clientIp(h: Headers, opts: { mode?: Mode } = {}) {
+function proxyOnly(env: Env) {
+  if (env.RELIFE_TRUST_PROXY === '1') return true
+  return bindIsLoopback(env) || (env.RELIFE_CONTAINER === '1' && LOOPBACK_BIND.test(env.RELIFE_LISTEN?.trim().toLowerCase() ?? ''))
+}
+
+/**
+ * A known proxy puts the real address in X-Forwarded-For: Tailscale (`*.ts.net`) when the server is loopback-only, any
+ * host with RELIFE_TRUST_PROXY=1. The client can write that header too and the proxy adds to it, so the address is the
+ * rightmost hop that is not this machine (the one our own proxy wrote), never the first. 'local' when there is none to trust.
+ */
+export function clientIp(h: Headers, opts: { mode?: Mode; env?: Env } = {}) {
+  const env = opts.env ?? process.env
   const host = h.get('host')
-  const proxied = (opts.mode ?? mode()) === 'cloud' || (!!host && hostName(host).endsWith('.ts.net'))
+  const proxied = proxyOnly(env) && (env.RELIFE_TRUST_PROXY === '1' || ((opts.mode ?? mode()) === 'self-host' && !!host && hostName(host).endsWith('.ts.net')))
   if (!proxied) return 'local'
   const hops = (h.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean)
   const hop = hops.reverse().find((x) => !LOOPBACK_IPS.has(x))
@@ -99,7 +135,7 @@ export function clientIp(h: Headers, opts: { mode?: Mode } = {}) {
  * the request came through: a visitor through a Cloudflare Tunnel (whose address we do not trust) shares a limit with
  * that tunnel only, not with the Mac's own browser.
  */
-export function limitKey(h: Headers, opts: { mode?: Mode } = {}) {
+export function limitKey(h: Headers, opts: { mode?: Mode; env?: Env } = {}) {
   const ip = clientIp(h, opts)
   const host = h.get('host')
   return ip !== 'local' || !host || isLoopbackHost(host) ? ip : `host:${hostName(host)}`

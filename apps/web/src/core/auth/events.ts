@@ -12,12 +12,13 @@ import { mode } from './mode'
 const CHANNEL = 'relife_events'
 
 /**
- * What travels over NOTIFY. `userId` null = a request nobody has claimed yet: self-host streams all see it, except that with
+ * What travels over NOTIFY. `userId` null = a request nobody has claimed yet: self-host `full` streams all see it (an
+ * extension's `companion` stream does not: who is connecting a device is not its business), except that with
  * several people on the server only the owner's streams do (a member must not learn that someone else is connecting a device).
  */
 export type Notice = { userId: string | null; event: Event; deviceId?: string }
 
-type Sub = { userId: string; deviceId: string; send: (e: Event) => void }
+type Sub = { userId: string; deviceId: string; full: boolean; send: (e: Event) => void }
 const g = globalThis as unknown as { __relifeHub?: Hub }
 
 class Hub {
@@ -37,7 +38,7 @@ class Hub {
     if (n.event.type === 'device.revoked') forgetDevice(n.event.id)
     const only = n.userId === null && (await hasMembers()) ? await ownerId() : null
     for (const s of this.subs) {
-      if (n.userId === null ? mode() !== 'cloud' && (!only || s.userId === only) : s.userId === n.userId) s.send(n.event)
+      if (n.userId === null ? mode() !== 'cloud' && s.full && (!only || s.userId === only) : s.userId === n.userId) s.send(n.event)
     }
   }
 

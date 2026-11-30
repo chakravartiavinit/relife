@@ -114,6 +114,8 @@ const LEGACY: { env: string; kind: DeviceKind; scope: Scope; name: string }[] = 
 export async function syncLegacyTokens(userId: string, get: (name: string) => string | undefined = env) {
   for (const l of LEGACY) {
     const value = get(l.env)?.trim()
+    // The value is the owner's own choice and never expires; a short one can be guessed. Warn rather than break the Shortcut.
+    if (value && value.length < 32) console.warn(`[auth] ${l.env} is shorter than 32 characters: anyone who can reach this server can guess it. Pair the device again, or use a long random value (openssl rand -hex 24).`)
     const mine = await db.select().from(schema.devices).where(and(
       eq(schema.devices.userId, userId), sql`${schema.devices.meta}->>'legacy' = 'true'`, sql`${l.scope} = any(${schema.devices.scopes})`,
     ))

@@ -1,10 +1,12 @@
 import { connection } from 'next/server'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import { localAiStatus } from '@/ai/local'
+import { authenticate } from '@/core/auth/request'
 
-// Local status probe: database, worker heartbeat, connector sync state.
-export async function GET() {
+// Local status probe: database, worker heartbeat and, for a signed-in `full` device, that person's connector sync state.
+// The gate only checks that the request looks local, which a LAN client can fake, so it never lists anyone's connectors.
+export async function GET(req: Request) {
   await connection()
   try {
     await db.execute(sql`select 1`)
@@ -13,10 +15,11 @@ export async function GET() {
   }
   const beats = await db.select().from(schema.heartbeats)
   const worker = beats.find((b) => b.name === 'worker')
-  const conns = await db.select({
+  const a = await authenticate(req, 'full')
+  const conns = a.ok ? await db.select({
     connector: schema.connections.connectorId, status: schema.connections.status,
     lastSyncAt: schema.connections.lastSyncAt, failures: schema.connections.failures, lastError: schema.connections.lastError,
-  }).from(schema.connections)
+  }).from(schema.connections).where(eq(schema.connections.userId, a.user.id)) : undefined
   // Only when the default model is the local one: the answer says whether the Compose `ai` profile is up.
   const local = await localAiStatus()
   const localAi = local.state !== 'not-local' ? { state: local.state, model: local.model, ...(local.message ? { message: local.message } : {}) } : undefined
@@ -24,6 +27,6 @@ export async function GET() {
     db: true,
     ...(localAi ? { localAi } : {}),
     workerHeartbeatAgeSec: worker ? Math.round((Date.now() - worker.at.getTime()) / 1000) : null,
-    connectors: conns,
+    ...(conns ? { connectors: conns } : {}),
   })
 }

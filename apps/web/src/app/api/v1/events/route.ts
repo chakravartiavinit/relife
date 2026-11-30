@@ -30,7 +30,7 @@ export async function GET(req: Request) {
       let unsub: (() => void) | undefined
       req.signal.addEventListener('abort', close)
       send({ type: 'hello', version: (await dataVersionFor(a.user.id)) ?? '' })
-      unsub = await subscribe({ userId: a.user.id, deviceId: a.device.id, send })
+      unsub = await subscribe({ userId: a.user.id, deviceId: a.device.id, full: a.device.scopes.includes('full'), send })
       if (closed) unsub()
     },
     cancel() { stop?.() },
