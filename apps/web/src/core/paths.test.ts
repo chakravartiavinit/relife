@@ -52,3 +52,16 @@ test('privateDataDir makes the data folder and every level below it 0700; tighte
     tightenDataPermissions() // nothing missing is an error
   } finally { delete process.env.RELIFE_DATA_DIR }
 })
+
+// A folder this user cannot chmod (root's /usr stands in for a bind mount owned by another uid, NFS root-squash, exFAT): the write must go on.
+test('a folder that refuses chmod does not break privateDataDir or tightenDataPermissions; it is warned about once', { skip: process.getuid?.() === 0 }, (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  process.env.RELIFE_DATA_DIR = '/usr'
+  try {
+    assert.equal(privateDataDir(), '/usr')
+    assert.equal(privateDataDir(), '/usr')
+    tightenDataPermissions()
+    assert.equal(warn.mock.callCount(), 1)
+    assert.match(String(warn.mock.calls[0].arguments[0]), /cannot restrict \/usr to its owner \(EPERM\)/)
+  } finally { delete process.env.RELIFE_DATA_DIR }
+})

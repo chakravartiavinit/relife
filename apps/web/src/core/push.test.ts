@@ -80,11 +80,26 @@ test('INPUT-3: a subscription may only point at a public https host; the real pu
   const keys = { p256dh: 'x'.repeat(20), auth: 'y'.repeat(12) }
   const ok = (endpoint: string) => push.SubscriptionInput.safeParse({ endpoint, keys }).success
   for (const e of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/abc', 'https://web.push.apple.com/QAbc', 'https://wns2-par02p.notify.windows.com/w/?token=abc', 'https://8.8.8.8/x']) assert.ok(ok(e), e)
-  for (const e of ['https://127.0.0.1:8765/', 'https://192.168.1.1/cgi-bin/x', 'https://[::1]:5442/', 'https://[::ffff:10.0.0.1]/', 'https://localhost/', 'https://metadata/', 'https://box.local/', 'https://x.internal/',
+  for (const e of ['https://localhost./', 'https://metadata./', 'https://127.0.0.1./', 'https://x.internal./', 'https://127.0.0.1:8765/', 'https://192.168.1.1/cgi-bin/x', 'https://[::1]:5442/', 'https://[::ffff:10.0.0.1]/', 'https://localhost/', 'https://metadata/', 'https://box.local/', 'https://x.internal/',
     'https://100.101.102.103/', 'https://u:p@fcm.googleapis.com/', 'http://fcm.googleapis.com/x']) assert.ok(!ok(e), e)
 })
 
 test('INPUT-3: the transport refuses a loopback endpoint even when a row was saved before the check', async () => {
   const sub = { endpoint: 'https://127.0.0.1:1/x', p256dh: 'x', auth: 'y' } as never
   await assert.rejects(push.webPushTransport(sub, '{}', { ttl: 60, urgency: 'normal' }), /not a public https host/)
+  await assert.rejects(push.webPushTransport(sub, '{}', { ttl: 60, urgency: 'normal' }), push.PushEndpointRefused)
+})
+
+test('INPUT-3: a name that resolves to a local address at send time is refused without connecting', async () => {
+  const { makePublicLookup } = await import('./safe-fetch')
+  const was = push.pushNet.lookup
+  const ecdh = createECDH('prime256v1'); ecdh.generateKeys()
+  const sub = { endpoint: 'https://rebind.example.com/x', p256dh: ecdh.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') } as never
+  try {
+    assert.ok(push.isPublicPushEndpoint('https://rebind.example.com/x'), 'a name passes the save-time check')
+    for (const address of ['127.0.0.1', '10.0.0.7', '::1', '100.101.102.103']) {
+      push.pushNet.lookup = makePublicLookup(async () => [{ address, family: address.includes(':') ? 6 : 4 }])
+      await assert.rejects(push.webPushTransport(sub, '{}', { ttl: 60, urgency: 'normal' }), (e) => e instanceof push.PushEndpointRefused && /local address/.test(e.message), address)
+    }
+  } finally { push.pushNet.lookup = was }
 })

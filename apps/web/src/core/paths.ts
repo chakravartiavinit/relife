@@ -29,8 +29,16 @@ export function dataDir(...parts: string[]) {
 /** An owner-only folder (0700): what data/ holds is bank statements, health exports, keys and browser logins. */
 function ownerOnly(dir: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  chmodSync(dir, 0o700)
+  bestEffortChmod(dir, 0o700)
   return dir
+}
+
+/** Where chmod is refused (a bind mount owned by another user, NFS root-squash, exFAT or NTFS) the folder stays as it is: say so once, never fail the write. */
+let warned = false
+function bestEffortChmod(path: string, mode: number) {
+  try { chmodSync(path, mode) } catch (e) {
+    if (!warned && (e as NodeJS.ErrnoException).code !== 'ENOENT') { warned = true; console.warn(`[data] cannot restrict ${path} to its owner (${(e as NodeJS.ErrnoException).code}); check who can read this folder`) }
+  }
 }
 
 /** `dataDir(...parts)`, made with mode 0700 (the data folder and every folder between it and the last part; an existing one is tightened). */
@@ -43,9 +51,8 @@ export function privateDataDir(...parts: string[]) {
 
 /** Owner-only on what an older version, or a restore, left open: the data folder and its main subfolders (0700), the key files (0600). A missing one is skipped. */
 export function tightenDataPermissions() {
-  const chmod = (path: string, mode: number) => { try { chmodSync(path, mode) } catch { /* missing, or not ours to change */ } }
-  for (const d of ['', 'imports', 'library', 'browser']) chmod(dataDir(d), 0o700)
-  for (const f of ['secret.key', 'vapid.json']) chmod(dataDir(f), 0o600)
+  for (const d of ['', 'imports', 'library', 'browser']) bestEffortChmod(dataDir(d), 0o700)
+  for (const f of ['secret.key', 'vapid.json']) bestEffortChmod(dataDir(f), 0o600)
 }
 
 /**

@@ -19,8 +19,11 @@ const FIT_COLUMNS = { date: 'date', steps: 'step count', distanceM: 'distance (m
 
 type Found = { fit: ZipEntry[]; youtube: ZipEntry | null; youtubeHtml: boolean }
 
-/** A real Takeout holds a couple of Fit summary files. More entries, or more text in total, is a zip bomb: every picked entry is read into memory. */
-export const FIT_LIMITS = { entries: 50, totalBytes: 200 * 1024 * 1024 }
+/**
+ * A real Takeout holds one or two Fit summary files, each under 1 MB (a row a day). Every picked entry is read into memory and
+ * parsed, so more files, more text or more rows than this is a zip bomb (a 0.5 MB zip can inflate to hundreds of MB).
+ */
+export const FIT_LIMITS = { entries: 10, totalBytes: 16 * 1024 * 1024, rows: 100_000 }
 
 export class TakeoutTooLarge extends Error {
   constructor() { super('This Takeout holds far more Fit files than a real one. Export only Fit and YouTube and try again.'); this.name = 'TakeoutTooLarge' }
@@ -39,6 +42,24 @@ async function scan(file: string): Promise<Found> {
     fit,
     youtube: entries.find((e) => YT_JSON.test(e.fileName)) ?? null,
     youtubeHtml: entries.some((e) => YT_HTML.test(e.fileName)),
+  }
+}
+
+/** The first `n` lines of `text`: what is cut off is never parsed. */
+function firstLines(text: string, n: number) {
+  let i = -1
+  for (let k = 0; k < n; k++) { i = text.indexOf('\n', i + 1); if (i < 0) return text }
+  return text.slice(0, i)
+}
+
+/** One parser for all Fit files of a Takeout: stops reading at `FIT_LIMITS.rows` days in total and throws TakeoutTooLarge past it. */
+export function fitReader(maxRows = FIT_LIMITS.rows) {
+  let left = maxRows
+  return (text: string): FitDay[] => {
+    const days = parseFitCsv(firstLines(text, left + 2)) ?? []
+    if (days.length > left) throw new TakeoutTooLarge()
+    left -= days.length
+    return days
   }
 }
 
@@ -93,8 +114,11 @@ export async function previewTakeout(file: string): Promise<ZipPreview | { ok: f
   let from: string | undefined, to: string | undefined
   if (f.fit.length) {
     const days: FitDay[] = []
-    // A loop, not push(...rows): spreading a few hundred thousand rows overflows the call stack.
-    for (const text of (await readEntriesText(file, f.fit)).values()) for (const d of parseFitCsv(text) ?? []) days.push(d)
+    const read = fitReader()
+    try {
+      // A loop, not push(...rows): spreading a few hundred thousand rows overflows the call stack.
+      for (const text of (await readEntriesText(file, f.fit)).values()) for (const d of read(text)) days.push(d)
+    } catch (e) { if (e instanceof TakeoutTooLarge) return { ok: false, error: e.message }; throw e }
     if (days.length) {
       const dates = days.map((d) => d.date).sort()
       from = dates[0]; to = dates[dates.length - 1]
@@ -119,8 +143,9 @@ export async function emitTakeout(file: string, ctx: EmitCtx): Promise<EmitResul
   await ctx.progress({ phase: 'Reading', done: 0 })
   const texts = await readEntriesText(file, [...f.fit, ...(f.youtube ? [f.youtube] : [])])
   let fitDays = 0
+  const read = fitReader()
   for (const e of f.fit) {
-    for (const d of parseFitCsv(texts.get(e.fileName) ?? '') ?? []) {
+    for (const d of read(texts.get(e.fileName) ?? '')) {
       const n = [d.steps, d.distanceM, d.moveMinutes, d.heartPoints].filter((v) => v !== undefined && v > 0).length
       if (!n) continue
       rows += n; fitDays++; span(d.date)

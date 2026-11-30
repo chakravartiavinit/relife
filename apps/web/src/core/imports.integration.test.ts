@@ -374,6 +374,16 @@ test('uploads: the folders are owner-only (0700) and the file 0600; a fourth ope
     assert.equal(await mode(imports.importDir(ids[0]) + '/..'), 0o700)
     assert.equal(await mode(imports.uploadPath(ids[0])), 0o600)
     await assert.rejects(imports.createImport(user, { kind: 'statement', fileName: 'one-too-many-test.csv', size: 10 }), /uploads waiting/)
+    // Two of them were abandoned (no chunk for 15+ minutes): starting a new upload cancels them and removes their files, the live one stays.
+    const old = new Date(Date.now() - 16 * 60_000)
+    await db.update(schema.imports).set({ updatedAt: old }).where(sql`${schema.imports.id} in (${inList([ids[1], ids[2]])})`)
+    const fresh = await imports.createImport(user, { kind: 'statement', fileName: 'after-abandoned-test.csv', size: 10 })
+    ids.push(fresh.id)
+    const status = async (id: string) => (await db.select().from(schema.imports).where(eq(schema.imports.id, id)))[0].status
+    assert.deepEqual(await Promise.all([ids[0], ids[1], ids[2], fresh.id].map(status)), ['uploading', 'cancelled', 'cancelled', 'uploading'])
+    await assert.rejects(stat(imports.importDir(ids[1])), { code: 'ENOENT' })
+    await assert.rejects(stat(imports.importDir(ids[2])), { code: 'ENOENT' })
+    assert.ok((await stat(imports.importDir(ids[0]))).isDirectory())
   } finally {
     await db.delete(schema.imports).where(sql`${schema.imports.id} in (${inList(ids)})`)
     for (const id of ids) await rm(imports.importDir(id), { recursive: true, force: true })

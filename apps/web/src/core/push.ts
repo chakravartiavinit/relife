@@ -9,7 +9,7 @@ import type { NotifyCategory } from '@/domain/notify'
 import type { PushMessage } from '@/domain/push'
 import { env } from './env'
 import { dataDir, privateDataDir } from './paths'
-import { isPublicAddress, publicLookup } from './safe-fetch'
+import { isPublicAddress, NotPublicAddressError, publicLookup } from './safe-fetch'
 
 // Web push: the second outbox channel. VAPID keys identify this server to the browsers' push services; each browser
 // that turns push on leaves one `push_subscriptions` row. src/core/outbox.ts decides what to send and when; this file
@@ -61,10 +61,15 @@ export function vapidSubject() {
 export function isPublicPushEndpoint(endpoint: string) {
   let u: URL
   try { u = new URL(endpoint) } catch { return false }
-  const host = u.hostname.replace(/^\[|\]$/g, '')
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '') // `localhost.` is `localhost`
   if (u.protocol !== 'https:' || u.username || u.password) return false
   if (isIP(host)) return isPublicAddress(host)
   return host.includes('.') && !/\.(localhost|local|internal|lan|home|arpa)$/i.test(host)
+}
+
+/** The endpoint is not a public https host (or its name resolved to a local address): the row is dropped, never retried. */
+export class PushEndpointRefused extends Error {
+  constructor(message = 'push endpoint is not a public https host') { super(message); this.name = 'PushEndpointRefused' }
 }
 
 /** What a browser's `PushSubscription.toJSON()` holds. */
@@ -124,11 +129,17 @@ type Transport = (sub: Sub, body: string, o: PushOptions) => Promise<void>
 export const pushNet: { lookup: typeof publicLookup | undefined } = { lookup: publicLookup }
 export const webPushTransport: Transport = async (sub, body, o) => {
   // Also for rows saved before the check existed: never post to a local host.
-  if (!isPublicPushEndpoint(sub.endpoint) && pushNet.lookup) throw new Error('push endpoint is not a public https host')
+  if (!isPublicPushEndpoint(sub.endpoint) && pushNet.lookup) throw new PushEndpointRefused()
   const k = vapidKeys()
-  await sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, {
-    TTL: o.ttl, urgency: o.urgency, timeout: SEND_TIMEOUT_MS, agent: new Agent({ lookup: pushNet.lookup }), vapidDetails: { subject: vapidSubject(), publicKey: k.publicKey, privateKey: k.privateKey },
-  })
+  try {
+    await sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, body, {
+      TTL: o.ttl, urgency: o.urgency, timeout: SEND_TIMEOUT_MS, agent: new Agent({ lookup: pushNet.lookup }), vapidDetails: { subject: vapidSubject(), publicKey: k.publicKey, privateKey: k.privateKey },
+    })
+  } catch (e) {
+    // A name that resolves to a local address (set up after it was saved) is as refused as a local IP literal.
+    if (e instanceof NotPublicAddressError || (e as { cause?: unknown }).cause instanceof NotPublicAddressError) throw new PushEndpointRefused('push endpoint resolves to a local address')
+    throw e
+  }
 }
 /** Swapped in tests, so nothing reaches a real push service. */
 export const pushTransport: { send: Transport } = { send: webPushTransport }
@@ -151,6 +162,7 @@ export async function sendPush(userId: string, payload: PushPayload, o: PushOpti
       ok = true
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
+      if (e instanceof PushEndpointRefused) { await db.delete(S).where(eq(S.id, sub.id)); console.error('[push] removed a subscription:', e.message); continue }
       if (status && GONE.has(status)) { await db.delete(S).where(eq(S.id, sub.id)); continue }
       if (isServiceTrouble(status)) {
         const failures = sub.failures + 1

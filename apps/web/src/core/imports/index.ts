@@ -42,6 +42,19 @@ const KINDS: Record<ImportKind, ImportKindImpl> = {
   takeout: { preview: (file) => previewTakeout(file), emit: emitTakeout },
 }
 
+/** An upload that has had no chunk for this long is given up on when its owner starts another. */
+const ABANDONED_UPLOAD_MIN = 15
+
+/** Cancels a person's uploads nobody has touched for a quarter of an hour and removes their partial files (they are not listed, so only a new upload could ever clear them before the daily prune). */
+async function cancelAbandonedUploads(userId: string, now = new Date()) {
+  const cutoff = new Date(now.getTime() - ABANDONED_UPLOAD_MIN * 60_000)
+  const stale = await db.select({ id: I.id }).from(I).where(and(eq(I.userId, userId), eq(I.status, 'uploading'), lt(I.updatedAt, cutoff)))
+  for (const s of stale) {
+    await rm(importDir(s.id), { recursive: true, force: true })
+    await db.update(I).set({ status: 'cancelled' }).where(and(eq(I.id, s.id), eq(I.status, 'uploading')))
+  }
+}
+
 /** Uploads one person can have open at once (an upload not finished within a day is pruned). */
 export const MAX_OPEN_UPLOADS = 3
 
@@ -64,6 +77,7 @@ export async function createImport(user: User, input: { kind: ImportKind; fileNa
       : `Files up to ${limit} MB are accepted. This one is ${Math.ceil(input.size / 1048576)} MB. Raise RELIFE_IMPORT_MAX_MB in .env and restart ${brand.name}.`)
   }
   privateDataDir('imports')
+  await cancelAbandonedUploads(user.id)
   // Uploads still arriving will take their announced size too: count them, and cap how many one person may have open.
   const pending = await db.select({ userId: I.userId, left: sql<number>`${I.sizeBytes} - ${I.receivedBytes}` }).from(I).where(eq(I.status, 'uploading'))
   if (pending.filter((u) => u.userId === user.id).length >= MAX_OPEN_UPLOADS) throw new Error(`You have ${MAX_OPEN_UPLOADS} uploads waiting. Finish or remove one first.`)

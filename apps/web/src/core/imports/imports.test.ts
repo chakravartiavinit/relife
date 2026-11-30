@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RawEvent } from '@/core/types'
@@ -173,24 +173,45 @@ test('Takeout: only the summary file of Fit is read, never the per-day files; al
   assert.match((await previewTakeout(only) as { error: string }).error, /No Fit or YouTube files found/)
 })
 
+const FIT_NAME = (prefix: string) => `${prefix}/Takeout/Fit/Daily activity metrics/Daily activity metrics.csv`
+const bombText = (rows: number) => `Date,Step count\n${'2024-01-01,5\n'.repeat(rows)}`
+
 test('Takeout: too many Fit entries, or too many bytes in them, is refused before anything is read', async () => {
   // INPUT-1: a small zip with the same Fit file under many prefixes made the preview read all of them into memory.
   const files: Record<string, string> = {}
-  for (let i = 0; i <= FIT_LIMITS.entries; i++) files[`p${i}/Takeout/Fit/Daily activity metrics/Daily activity metrics.csv`] = FIT
+  for (let i = 0; i <= FIT_LIMITS.entries; i++) files[FIT_NAME(`p${i}`)] = FIT
   const p = await previewTakeout(write('takeout-many.zip', makeZip(files)))
   assert.equal(p.ok, false)
   assert.match((p as { error: string }).error, /far more Fit files/)
-  delete files['p0/Takeout/Fit/Daily activity metrics/Daily activity metrics.csv']
+  delete files[FIT_NAME('p0')]
   assert.equal((await previewTakeout(write('takeout-limit.zip', makeZip(files)))).ok, true)
-  assert.throws(() => capFit([{ uncompressedSize: 120e6 }, { uncompressedSize: 120e6 }]), /far more Fit files/)
-  assert.doesNotThrow(() => capFit([{ uncompressedSize: 40e6 }, { uncompressedSize: 40e6 }]))
+  assert.throws(() => capFit([{ uncompressedSize: 10e6 }, { uncompressedSize: 10e6 }]), /far more Fit files/)
+  assert.doesNotThrow(() => capFit([{ uncompressedSize: 8e6 }, { uncompressedSize: 8e6 }]))
 })
 
-test('Takeout: a Fit CSV with hundreds of thousands of rows previews (no call-stack overflow)', async () => {
-  const rows = Array.from({ length: 300_000 }, () => '2024-01-01,5').join('\n')
-  const p = await previewTakeout(write('takeout-rows.zip', makeZip({ 'Takeout/Fit/Daily activity metrics/Daily activity metrics.csv': `Date,Step count\n${rows}\n` })))
-  assert.equal(p.ok, true)
-  assert.match((p as { found: string[] }).found[0], /300000 days/)
+test('Takeout: a zip bomb of highly compressible Fit files (many entries, or a few big ones) is refused, and its rows are never parsed', async () => {
+  // The audit's PoC shape, small: deflated, so the zip is a few KB while the Fit text is tens of MB. These stayed under the
+  // first limits (50 entries, 200 MB) and previewed millions of days.
+  const one = bombText(300_000) // about 3.9 MB inflated
+  const spread: Record<string, string> = {}
+  for (let i = 0; i < 20; i++) spread[FIT_NAME(`p${i}`)] = one
+  const zip = write('bomb-spread.zip', makeZip(spread, { deflate: true }))
+  assert.ok(statSync(zip).size < 200_000, 'a small zip')
+  assert.match(((await previewTakeout(zip)) as { error: string }).error, /far more Fit files/)
+  const big: Record<string, string> = {}
+  for (let i = 0; i < 5; i++) big[FIT_NAME(`p${i}`)] = one + one.slice(15) + one.slice(15) // 5 × 11.7 MB = 58 MB inflated
+  assert.match(((await previewTakeout(write('bomb-big.zip', makeZip(big, { deflate: true })))) as { error: string }).error, /far more Fit files/)
+  // Under the byte cap, over the row cap: one entry with 1.2M rows is not read past the row limit.
+  const rows = write('bomb-rows.zip', makeZip({ [FIT_NAME('p')]: bombText(1_200_000) }, { deflate: true }))
+  assert.match(((await previewTakeout(rows)) as { error: string }).error, /far more Fit files/)
+  await assert.rejects(emitTakeout(rows, ctx().c), /far more Fit files/)
+})
+
+test('Takeout: a Fit CSV right at the row limit previews, one row more does not', async () => {
+  const at = await previewTakeout(write('takeout-rows.zip', makeZip({ [FIT_NAME('t')]: bombText(FIT_LIMITS.rows) })))
+  assert.equal(at.ok, true)
+  assert.match((at as { found: string[] }).found[0], new RegExp(`${FIT_LIMITS.rows} days`))
+  assert.equal((await previewTakeout(write('takeout-rows1.zip', makeZip({ [FIT_NAME('t')]: bombText(FIT_LIMITS.rows + 1) })))).ok, false)
 })
 
 test('statement emit: the latest row of a day gets the latest time, whichever way the file is sorted', async () => {
