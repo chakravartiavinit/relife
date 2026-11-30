@@ -13,7 +13,7 @@ processed later, so nothing is lost. Lines are de-duplicated, so a repeated line
 
 Newer iOS versions save **Append to Text File** into the Shortcuts folder instead (File Path `inbox.txt` →
 **iCloud Drive/Shortcuts/inbox.txt**, `~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/inbox.txt`
-on the Mac). ReLife finds either file on its own. Set **Inbox file** on You → Connections (or `ICLOUD_INBOX_PATH`)
+on the Mac). ReLife finds either file on its own. Set **Inbox file** on You › Connections (or `ICLOUD_INBOX_PATH`)
 only if you keep it somewhere else. iOS puts its line break before each entry, so the newest line has none after it; ReLife reads it as soon as it is complete JSON.
 
 ## Line formats
@@ -33,8 +33,8 @@ Known `metric` values: `weight`, `resting_hr`, `active_energy`, `distance`, `fli
 **Build JSON with a Dictionary action, not by typing text.** Shortcuts then escapes quotes and keeps
 each entry on one line.
 
-Bank SMS and screenshot text are not read (spending comes from the order apps on You → Connections); lines of that
-kind are skipped. You can delete any bank-message automations.
+Bank SMS and screenshot text are not read (spending comes from the order apps on You › Connections, and bank statements
+come in as a file: see [IMPORTS.md](IMPORTS.md)); lines of that kind are skipped. You can delete any bank-message automations.
 
 For dates, use a **Format Date** action with format **ISO 8601** (include time).
 
@@ -73,7 +73,8 @@ the same thing.
 
 Instead of the iCloud file you can POST to the dashboard while your Mac is reachable:
 
-1. Set `INGEST_TOKEN` in `.env` to a long random string (`openssl rand -hex 32`).
+1. Set `INGEST_TOKEN` in `.env` to a long random string (`openssl rand -hex 32`). It shows as a device named
+   "Shortcuts (old token)" under You › Settings › Devices.
 2. In the shortcut, replace **Append to Text File** with **Get Contents of URL**:
    - URL: `http://<your-mac>.<tailnet>.ts.net:3030/api/ingest`
    - Method: POST, Request Body: JSON (or File → *Dictionary*)
@@ -82,3 +83,8 @@ Instead of the iCloud file you can POST to the dashboard while your Mac is reach
 The body can be one JSON object, an array of them, or plain text with one event per line.
 If the Mac is asleep the request fails and the event is lost, which is why the iCloud file is
 the default.
+
+## Android
+
+Android has no Shortcuts. Use the Android app (`apps/android`) instead: it reads Health Connect every hour and
+sends daily summaries to `POST /api/v1/health`. See [PHONE.md](PHONE.md).
