@@ -7,7 +7,7 @@ import { emailDriver } from './email'
 import { emailKey } from './email-key'
 import { describeError } from './log'
 import { SEND_LIMITS, isLimited } from './rate-limit'
-import { isFarmedReferral, isSelfReferral } from './referral'
+import { isFarmedReferral, isSelfReferral, registeredDomain } from './referral'
 import { secret } from './crypto'
 
 const ENV_KEYS = ['NODE_ENV', 'EMAIL_DRIVER', 'VERCEL', 'SITE_ALLOW_UNREADY_BRAND', 'WAITLIST_SECRET'] as const
@@ -107,6 +107,11 @@ test('referral farming (INFRA-3): one friend per network, a few per private doma
   const catchAll = [friend('a1@x.example', 'n1'), friend('a2@x.example', 'n2')]
   assert.equal(isFarmedReferral(catchAll, friend('a3@X.example', 'n3')), true)
   assert.equal(isFarmedReferral(catchAll, friend('a3@y.example', 'n3')), false)
+  // A catch-all domain answers for its subdomains too: they are one domain, not many.
+  const subdomains = [friend('a1@x.example.com', 'n1'), friend('a2@y.example.com', 'n2')]
+  assert.equal(isFarmedReferral(subdomains, friend('a3@z.example.com', 'n3')), true)
+  assert.equal(isFarmedReferral([friend('a1@x.example.co.uk', 'n1'), friend('a2@y.example.co.uk', 'n2')], friend('a3@z.example.co.uk', 'n3')), true)
+  assert.equal(isFarmedReferral([friend('a1@x.example.co.uk', 'n1'), friend('a2@y.example.co.uk', 'n2')], friend('a3@other.co.uk', 'n3')), false)
   const gmail = [friend('a1@gmail.com', 'n1'), friend('a2@gmail.com', 'n2')]
   assert.equal(isFarmedReferral(gmail, friend('a3@gmail.com', 'n3')), false)
 })
@@ -117,4 +122,12 @@ test('confirm page (INFRA-4): a click posts the form, nothing confirms on load',
   assert.doesNotMatch(page, /<noscript>\s*<form method="post" action="\/api\/waitlist\/confirm"/)
   const client = readFileSync(new URL('../components/status-client.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(client, /waitlist\/confirm/)
+})
+
+test('registeredDomain (INFRA-3): last two labels, three under a category such as co.uk', () => {
+  assert.equal(registeredDomain('a@mail.Example.com'), 'example.com')
+  assert.equal(registeredDomain('a@example.com'), 'example.com')
+  assert.equal(registeredDomain('a@shop.example.co.uk'), 'example.co.uk')
+  assert.equal(registeredDomain('a@sub.example.ac.in'), 'example.ac.in')
+  assert.equal(registeredDomain('a@example.co'), 'example.co')
 })

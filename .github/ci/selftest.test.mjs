@@ -496,6 +496,16 @@ test('entrypoint: migrate warns while the database password is the default, and 
   assert.doesNotMatch(migrate(`postgres://relife:${'x'.repeat(8)}@postgres:5432/relife`).out, /default/)
 })
 
+test('android: verification-metadata.xml covers aapt2 on Linux, macOS and Windows and trusts source and javadoc jars', () => {
+  fresh()
+  const xml = readFileSync(join(box, 'apps/android/gradle/verification-metadata.xml'), 'utf8')
+  const aapt2 = xml.match(/<component group="com.android.tools.build" name="aapt2" version="([^"]+)">([\s\S]*?)<\/component>/)
+  assert.ok(aapt2, 'no aapt2 component in verification-metadata.xml')
+  for (const os of ['linux', 'osx', 'windows']) assert.match(aapt2[2], new RegExp(`<artifact name="aapt2-${aapt2[1]}-${os}\\.jar">\\s*<sha256 value="[0-9a-f]{64}"`), `aapt2 ${os} jar is not listed: local builds on that OS would fail verification`)
+  assert.match(xml, /<trust file="\.\*-sources\[\.\]jar" regex="true"\/>/)
+  assert.match(xml, /<trust file="\.\*-javadoc\[\.\]jar" regex="true"\/>/)
+})
+
 // --- native: Swift and Gradle in Docker (CI_SELFTEST_NATIVE=1) ---------------------------------------------------
 
 function docker(t, image, workdir, script, extra = []) {

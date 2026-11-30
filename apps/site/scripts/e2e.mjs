@@ -300,6 +300,59 @@ try {
   assert.match(raceOut, /race check passed/)
   step('parallel submits of the same address send one email whose link is the stored one')
 
+  // --- Site-wide send cap: signups are stored and mailed later, never lost --------------------------------------
+  assert(process.env.CRON_SECRET, 'set CRON_SECRET in .env.local so the e2e can call the send-queued cron')
+  const cron = (path) => fetch(`${BASE}/api/cron/${path}`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }).then((r) => r.json())
+  const cap = Number(process.env.WAITLIST_SENDS_PER_HOUR) || 200
+  await sql`delete from waitlist_attempts`
+  await sql`insert into waitlist_attempts (ip_hash, email_hash, kind) select 'cap-fill', 'cap-fill-' || g, 'send' from generate_series(1, ${cap}) g`
+  const ctxQ = await ctxFor('10.0.0.21')
+  const q = await ctxQ.newPage()
+  const beforeQueued = mailCount()
+  await q.goto(BASE)
+  await q.waitForLoadState('networkidle')
+  await join(q, 'queued@example.com')
+  await q.getByText('Check your inbox to confirm your spot.').first().waitFor()
+  await q.getByText(/may take up to an hour/).waitFor()
+  const queuedRow = (await sql`select status, mail_queued_at from waitlist_signups where email = 'queued@example.com'`)[0]
+  assert.equal(queuedRow.status, 'pending')
+  assert.ok(queuedRow.mail_queued_at, 'the signup is stored with a queued mail')
+  await new Promise((r) => setTimeout(r, 800))
+  assert.equal(mailCount(), beforeQueued, 'over the cap nothing is mailed at once')
+  assert.equal((await cron('send-queued')).sent, 0, 'the cron mails nothing while the cap is still used up')
+  step('over the send cap the signup is stored, the page says the mail may be delayed, and nothing is mailed')
+  // An address that is already on the list gets the same page, so the delay says nothing about an address.
+  await q.goto(BASE)
+  await q.waitForLoadState('networkidle')
+  await join(q, 'alice@example.com')
+  await q.getByText(/may take up to an hour/).waitFor()
+  step('an existing address gets the same delayed page')
+  await sql`delete from waitlist_attempts where kind = 'send'`
+  assert.deepEqual(await cron('send-queued'), { sent: 1, failed: 0 })
+  const queuedMail = await mailLink('queued@example.com', beforeQueued)
+  assert.match(queuedMail.subject, /Confirm your spot/)
+  assert.equal((await sql`select mail_queued_at from waitlist_signups where email = 'queued@example.com'`)[0].mail_queued_at, null)
+  assert.deepEqual(await cron('send-queued'), { sent: 0, failed: 0 }, 'a second run finds nothing')
+  const qc = await ctxQ.newPage()
+  await qc.goto(queuedMail.url)
+  await qc.getByRole('button', { name: 'Confirm my spot' }).click()
+  await qc.getByText(/You're #\d+/).waitFor()
+  step('the hourly cron mails the stored signup once, and its link confirms')
+
+  // One IPv6 /48 is one visitor: the sixth submit from sixty-four-bit neighbours is limited too.
+  await sql`delete from waitlist_attempts`
+  for (let i = 0; i < 6; i++) {
+    const c6 = await ctxFor(`2001:db8:abcd:${i + 1}::1`)
+    const p6 = await c6.newPage()
+    await p6.goto(BASE)
+    await p6.waitForLoadState('networkidle')
+    await join(p6, `v6-${i}@example.com`)
+    if (i < 5) await p6.getByText('Check your inbox to confirm your spot.').first().waitFor()
+    else await p6.getByText('Too many tries. Try again in a few minutes.').first().waitFor()
+    await c6.close()
+  }
+  step('six submits from different /64s of one IPv6 /48 are rate limited')
+
   // --- Export has only confirmed rows -------------------------------------------------------------------------
   const { execFileSync } = await import('node:child_process')
   const csv = execFileSync('npx', ['--no-install', 'tsx', '--env-file=.env.local', 'scripts/export.ts'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, NODE_ENV: 'development' }, encoding: 'utf8' })

@@ -28,6 +28,9 @@ updates:
         patterns: ['*']
 
   # The Android app. Grouped like npm; Gradle is not part of the pre-push hook, so CI's android job (ci.yml) is what checks these PRs.
+  # These PRs fail Gradle dependency verification until apps/android/gradle/verification-metadata.xml is regenerated on the PR
+  # branch (and the aapt2 -osx and -windows entries kept): see "Dependency verification" in apps/android/AGENTS.md. Command:
+  #   cd apps/android && ./gradlew --write-verification-metadata sha256 testDebugUnitTest testReleaseUnitTest lintDebug assembleDebug assembleRelease
   - package-ecosystem: gradle
     directory: /apps/android
     schedule:

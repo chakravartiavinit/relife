@@ -51,7 +51,12 @@ bump (Dependabot PRs included, which cannot update it), regenerate the file and 
 ./gradlew --write-verification-metadata sha256 testDebugUnitTest testReleaseUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Run every task CI runs, so the file covers the lint and release configurations too. For a Gradle bump, also set the new
+Run every task CI runs, so the file covers the lint and release configurations too. Gradle writes only the aapt2
+jar of the OS it runs on (Linux in Docker), so after regenerating, make sure `com.android.tools.build:aapt2` lists the
+`-linux.jar`, `-osx.jar` and `-windows.jar` files of the same version (download the missing ones from
+`https://dl.google.com/android/maven2/com/android/tools/build/aapt2/<version>/` and add their `sha256sum`), or local
+builds on macOS and Windows fail verification. `-sources.jar` and `-javadoc.jar` files are trusted without a checksum
+(`<trusted-artifacts>`), so IDE source downloads work. For a Gradle bump, also set the new
 `distributionSha256Sum` (the value published at `https://services.gradle.org/distributions/gradle-<version>-bin.zip.sha256`).
 
 ## Rules

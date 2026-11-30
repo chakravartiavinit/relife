@@ -319,6 +319,8 @@ the project name and logo are final (`publicReady` in `packages/brand/brand.json
 The demo and `demo-db` sit on their own Compose network, so the demo cannot reach `postgres` or `ollama`. For a
 public demo, still use a separate machine or a separate Compose project (`docker compose -p relife-demo --profile demo up -d --build demo`),
 so nothing of your real install is on the same host.
+A reverse proxy or tunnel container that reaches `demo:3030` must join the `demo` network (`networks: [default, demo]`
+for that container); it can no longer reach it over the default network.
 
 ## Uninstall
 

@@ -6,7 +6,7 @@ import { joinWaitlist } from '@/lib/waitlist'
 import { joinSchema, readJoinForm } from '@/lib/validation'
 
 export type JoinState = {
-  status: 'idle' | 'done' | 'invalid' | 'disposable' | 'rate_limited' | 'error'
+  status: 'idle' | 'done' | 'delayed' | 'invalid' | 'disposable' | 'rate_limited' | 'error'
   email?: string
 }
 
@@ -39,7 +39,8 @@ export async function joinAction(_prev: JoinState, fd: FormData): Promise<JoinSt
     const ip = await clientIp()
     if (!(await turnstileOk(fd, ip))) return { status: 'error', email }
     const result = await joinWaitlist(parsed.data, ip)
-    return result === 'sent' ? { status: 'done', email } : { status: result, email }
+    // `queued`: stored, the mail follows within the hour (the site-wide send cap is used up). Same success page, with a note.
+    return result === 'sent' ? { status: 'done', email } : result === 'queued' ? { status: 'delayed', email } : { status: result, email }
   } catch (e) {
     logError('joinWaitlist failed', e)
     return { status: 'error', email }
