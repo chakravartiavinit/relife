@@ -121,7 +121,7 @@ const unreadable = new Set<string>()
 
 /**
  * What a connection row holds, or nothing when it can't be opened (the key changed, the data is damaged, or it was
- * saved bound to its row by a newer ReLife than this build). Never throws, so the app keeps running; it says so in the
+ * saved bound to its row by a newer version than this build). Never throws, so the app keeps running; it says so in the
  * log, once per row, because "not saved" otherwise hides why every connector looks disconnected.
  */
 export function openRow(row: { id?: string; userId: string; connectorId: string; secretsEncrypted: Buffer | null }): { values: Record<string, string>; legacy: boolean } {
@@ -130,7 +130,7 @@ export function openRow(row: { id?: string; userId: string; connectorId: string;
     const id = row.id ?? `${row.userId}:${row.connectorId}`
     if (!unreadable.has(id)) {
       unreadable.add(id)
-      console.warn(`[secrets] the saved keys for ${row.connectorId} can't be opened, so it reads as not saved. Is RELIFE_SECRET_KEY (or data/secret.key) the one they were saved with? Keys saved by a newer ReLife also can't be opened by an older one: enter them again, or restore the backup taken before the upgrade.`)
+      console.warn(`[secrets] the saved keys for ${row.connectorId} can't be opened, so it reads as not saved. Is RELIFE_SECRET_KEY (or data/secret.key) the one they were saved with? Keys saved by a newer version also can't be opened by an older one: enter them again, or restore the backup taken before the upgrade.`)
     }
     return { values: {}, legacy: false }
   }
