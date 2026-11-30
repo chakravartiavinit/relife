@@ -486,7 +486,8 @@ $('setupForm').onsubmit = async (e) => {
   if (!server) { toast('That doesn’t look like an address. Try http://127.0.0.1:3030.', 'bad'); return }
   if (!(await allowServer(server))) { toast('Chrome needs your OK to reach that address.', 'bad'); return }
   const r = await connect(server, $('token').value)
-  toast(r.ok ? 'Connected to ReLife.' : r.status === 401 ? 'That token doesn’t match the one in ReLife.' : r.status ? `${r.error}.` : 'Can’t reach ReLife at that address. Is it running?', r.ok ? 'good' : 'bad')
+  if (r.moved) $('token').value = ''
+  toast(r.ok ? 'Connected to ReLife.' : r.moved ? `${r.error}.` : r.status === 401 ? 'That token doesn’t match the one in ReLife.' : r.status ? `${r.error}.` : 'Can’t reach ReLife at that address. Is it running?', r.ok ? 'good' : 'bad')
   if (r.ok) { $('setupIntro').hidden = true; setView('main') }
   await refreshPage()
   view = null

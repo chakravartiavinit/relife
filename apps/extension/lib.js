@@ -75,13 +75,28 @@
 
   const OFFLINE = 'Can’t reach ReLife at this address'
 
-  /** "x of y" progress a page reported, if it's a real count (whole numbers, y above 1); else null. */
-  const progressOf = (done, total) => (Number.isInteger(done) && Number.isInteger(total) && total > 1 && done >= 0 && done <= total ? { done, total } : null)
+  /** The most lessons the server accepts in a count (see packages/contract: a page can claim anything). */
+  const MAX_COUNT = 100_000
+
+  /** "x of y" progress a page reported, if it's a real count (whole numbers, y above 1 and within what the server accepts); else null. */
+  const progressOf = (done, total) => (Number.isInteger(done) && Number.isInteger(total) && total > 1 && total <= MAX_COUNT && done >= 0 && done <= total ? { done, total } : null)
+
+  /**
+   * Whether the server's answer means a batch can never be accepted, so it must be dropped rather than retried forever (it would
+   * block every stretch behind it). Any 4xx except a wrong or missing sign-in, a slow-down or a timeout, which can pass later.
+   */
+  const rejects = (status) => status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status)
 
   /** Saves the address and token and tests them; the result is stored as `lastSync` and returned. */
   async function connect(serverText, tokenText) {
     const server = serverText.trim().replace(/\/$/, '') || DEFAULTS.server
     const token = tokenText.trim()
+    // The saved token belongs to the saved server: a new address never gets it (the same rule as the popup's Connect).
+    const saved = await settings()
+    if (server !== saved.server && token && token === saved.token) {
+      await chrome.storage.local.set({ server, token: '' })
+      return { at: Date.now(), ok: false, status: 0, moved: true, error: 'The address changed, so the saved token was cleared. Press Connect to pair with this server, or paste its token' }
+    }
     await chrome.storage.local.set({ server, token })
     let lastSync
     try {
@@ -99,12 +114,31 @@
 
   const LOOPBACK = /^(127\.0\.0\.1|localhost)$/
 
-  /** "mac.local:3030" or "http://127.0.0.1:3030/" → "http://127.0.0.1:3030"; the default for empty text, null when it isn't an address. */
+  /** Hosts that never cross the internet: loopback, `.local`, RFC 1918, link-local and Tailscale's 100.64/10. Plain http is fine there. */
+  function isPrivateHost(host) {
+    const h = host.toLowerCase()
+    if (h === 'localhost' || h.endsWith('.local')) return true
+    const p = h.split('.').map(Number)
+    if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255) || h.split('.').some((x) => !/^\d+$/.test(x))) return false
+    const [a, b] = p
+    return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127)
+  }
+
+  /**
+   * "mac.local:3030" or "http://127.0.0.1:3030/" → "http://127.0.0.1:3030"; the default for empty text, null when it isn't an
+   * address. A bare name gets https unless it is on this computer or a private network; plain http for anything else must be
+   * typed out ("http://…").
+   */
   function serverOf(text) {
     const t = text.trim()
     if (!t) return DEFAULTS.server
     try {
-      const u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`)
+      let typed = t
+      if (!/^https?:\/\//i.test(t)) {
+        const host = new URL(`https://${t}`).hostname
+        typed = `${isPrivateHost(host) ? 'http' : 'https'}://${t}`
+      }
+      const u = new URL(typed)
       return u.hostname ? u.origin : null
     } catch { return null }
   }
@@ -190,6 +224,6 @@
     toastTimer = setTimeout(() => t.removeAttribute('data-show'), 3200)
   }
 
-  self.RL = { DEFAULTS, KINDS: /** @type {[string, string, string][]} */ (KINDS), KIND, TYPES: /** @type {[string, string][]} */ (TYPES), TYPE_LABEL, AREA_COLOR, OFFLINE, progressOf, settings, domainOf, keyOf, under, esc, hm, ago, num, call, connect, toast, serverOf, hostPattern, allowServer, pairStart, pairPoll }
+  self.RL = { DEFAULTS, KINDS: /** @type {[string, string, string][]} */ (KINDS), KIND, TYPES: /** @type {[string, string][]} */ (TYPES), TYPE_LABEL, AREA_COLOR, OFFLINE, progressOf, rejects, settings, domainOf, keyOf, under, esc, hm, ago, num, call, connect, toast, serverOf, hostPattern, allowServer, pairStart, pairPoll }
   if (typeof module === 'object') module.exports = self.RL
 })()

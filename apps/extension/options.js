@@ -116,7 +116,7 @@ $('sendNow').onclick = async () => {
 
 $('editKeys').onclick = () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })
 
-const failText = (r) => (r.status ? `${r.error}.` : 'Can’t reach a server at that address. Is it running?')
+const failText = (r) => (r.status || r.moved ? `${r.error}.` : 'Can’t reach a server at that address. Is it running?')
 
 // ── Page details: opt-in access to websites ─────────────────────────────────────────────────────
 
@@ -212,6 +212,7 @@ $('setupForm').onsubmit = async (e) => {
   if (!server) { toast('That doesn’t look like an address. Try http://127.0.0.1:3030.', 'bad'); return }
   if (!(await allowServer(server))) { toast('Chrome needs your OK to reach that address.', 'bad'); return }
   const r = await connect(server, $('token').value)
+  if (r.moved) $('token').value = ''
   toast(r.ok ? 'Connected to ReLife.' : failText(r), r.ok ? 'good' : 'bad')
 }
 
