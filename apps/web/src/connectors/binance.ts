@@ -16,6 +16,8 @@ import { env } from '@/core/env'
 type Cursor = {
   /** Fingerprint of the key whose permissions were checked (older cursors stored `true`). A new key is checked again. */
   verified?: boolean | string
+  /** When that check ran (ms). Binance lets a key's permissions change in place, so it is repeated every `RECHECK_MS`. */
+  verifiedAt?: number
   symbols?: Record<string, number> // symbol → last trade timestamp (ms)
   assets?: string[] // assets held last sync, so sold-out ones get a zero holding
   scanned?: boolean // every spot pair checked once
@@ -102,12 +104,22 @@ export function futuresProblem(e: unknown): string | null {
     : null
 }
 
+// An allow-list: any `enable…` or `permits…` flag that Binance reports as true makes the key unsafe, except these two,
+// which only read. A permission Binance adds later (Portfolio Margin trading, FIX trading) is refused until listed here.
+const READ_ONLY_FLAGS = new Set(['enableReading', 'enableFixReadOnly'])
+
 /** The permissions that make a key unsafe, as a sentence; null when the key is read-only. */
 export function readOnlyProblem(r: Record<string, unknown>): string | null {
-  const risky = ['enableSpotAndMarginTrading', 'enableWithdrawals', 'enableInternalTransfer', 'permitsUniversalTransfer', 'enableMargin', 'enableFutures', 'enableVanillaOptions']
-    .filter((k) => r[k] === true)
+  const risky = Object.keys(r).filter((k) => /^(enable|permits)/.test(k) && !READ_ONLY_FLAGS.has(k) && (r[k] === true || r[k] === 'true'))
   return risky.length ? `Binance key is not read-only (${risky.join(', ')}). Create a key with only "Enable Reading" ticked; it reads futures too.` : null
 }
+
+/** How long a permission check stays good: a key can gain trading or withdrawals later. One signed call a day is cheap. */
+export const RECHECK_MS = DAY
+
+/** Whether this key's permissions must be read again: a new key, no record of when, or an old check. */
+export const needsRecheck = (c: Pick<Cursor, 'verified' | 'verifiedAt'>, fingerprint: string, now: number) =>
+  c.verified !== fingerprint || typeof c.verifiedAt !== 'number' || now - c.verifiedAt >= RECHECK_MS || c.verifiedAt > now
 
 /** Refuse keys that can move money. */
 async function assertReadOnly(ex: Client) {
@@ -180,12 +192,13 @@ async function run(ctx: ConnectorCtx) {
   const cursor: Cursor = { symbols: {}, ...((ctx.cursor as Cursor | null) ?? {}) }
   // Disconnect keeps the cursor, so a replacement key must not inherit the old key's check.
   const fingerprint = createHash('sha256').update(env('BINANCE_API_KEY') ?? '').digest('hex').slice(0, 16)
-  if (cursor.verified !== fingerprint) {
+  const now = Date.now()
+  if (needsRecheck(cursor, fingerprint, now)) {
     await assertReadOnly(ex)
     cursor.verified = fingerprint
+    cursor.verifiedAt = now
   }
   const markets = await ex.loadMarkets()
-  const now = Date.now()
   const prices = priceBook(ex, markets)
 
   // Balances snapshot (one per hour): Spot plus Funding (where P2P buys land), priced via */USDT.

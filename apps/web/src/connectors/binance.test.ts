@@ -25,7 +25,7 @@ test('unzipFirst reads a one-file deflated zip', () => {
 })
 
 import ccxt from 'ccxt'
-import { binance, futuresProblem, keyProblem, readOnlyProblem, window as historyWindow, windowRows } from './binance'
+import { binance, futuresProblem, keyProblem, needsRecheck, readOnlyProblem, RECHECK_MS, window as historyWindow, windowRows } from './binance'
 
 /** Answers every Binance request with `reply` (a body, or an Error to throw); no network. */
 function fakeBinance(reply: (url: string) => unknown) {
@@ -47,6 +47,25 @@ test('keyProblem turns Binance codes into advice', () => {
 test('readOnlyProblem names every permission that can move money', () => {
   assert.equal(readOnlyProblem({ enableReading: true, enableWithdrawals: false }), null)
   assert.match(readOnlyProblem({ enableReading: true, enableWithdrawals: true, enableFutures: true })!, /enableWithdrawals, enableFutures/)
+})
+
+test('readOnlyProblem refuses every trading permission, including ones Binance added later (SECRETS-2)', () => {
+  assert.match(readOnlyProblem({ enableReading: true, enablePortfolioMarginTrading: true })!, /enablePortfolioMarginTrading/)
+  assert.match(readOnlyProblem({ enableReading: true, enableFixApiTrade: true })!, /enableFixApiTrade/)
+  assert.match(readOnlyProblem({ enableReading: true, enableSomethingNew: true })!, /enableSomethingNew/)
+  assert.match(readOnlyProblem({ enableReading: true, permitsUniversalTransfer: true })!, /permitsUniversalTransfer/)
+  // Reading, FIX read-only and non-permission fields are fine.
+  assert.equal(readOnlyProblem({ enableReading: true, enableFixReadOnly: true, ipRestrict: true, createTime: 1, enableMargin: false }), null)
+})
+
+test('the permission check is repeated for the same key, not once per fingerprint (SECRETS-2)', () => {
+  const t = 1_700_000_000_000
+  assert.equal(needsRecheck({}, 'fp', t), true)
+  assert.equal(needsRecheck({ verified: true, verifiedAt: t }, 'fp', t), true) // an old cursor stored `true`
+  assert.equal(needsRecheck({ verified: 'other', verifiedAt: t }, 'fp', t), true) // a replaced key
+  assert.equal(needsRecheck({ verified: 'fp' }, 'fp', t), true) // no time recorded
+  assert.equal(needsRecheck({ verified: 'fp', verifiedAt: t }, 'fp', t + RECHECK_MS - 1), false)
+  assert.equal(needsRecheck({ verified: 'fp', verifiedAt: t }, 'fp', t + RECHECK_MS), true)
 })
 
 test('check reports a rejected key and passes a read-only one', async () => {
