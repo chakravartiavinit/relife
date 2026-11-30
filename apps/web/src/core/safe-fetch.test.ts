@@ -9,6 +9,11 @@ test('only public internet addresses are public', () => {
   assert.ok(isPublicAddress('172.32.0.1') && isPublicAddress('100.128.0.1'), 'just outside the private ranges')
 })
 
+test('legacy IPv6 forms that embed IPv4 or are site-local are not public (INPUT-9)', () => {
+  for (const ip of ['::7f00:1', '::127.0.0.1', '2002:7f00:1::', 'fec0::1', '2002:c0a8:101::']) assert.ok(!isPublicAddress(ip), ip)
+  assert.ok(isPublicAddress('2001:4860:4860::8888'))
+})
+
 test('local addresses are this computer and its own network', async () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.9', '100.101.102.103', '::1', 'fd12::1', '::ffff:192.168.1.1']) assert.ok(isLocalAddress(ip), ip)
   for (const ip of ['8.8.8.8', '2606:4700:4700::1111', 'example.com']) assert.ok(!isLocalAddress(ip), ip)

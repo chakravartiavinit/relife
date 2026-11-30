@@ -53,6 +53,8 @@ test('the transport sends an encrypted, VAPID-signed message: a 201 resolves, a 
     })
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const publicOnly = push.pushNet.lookup
+  push.pushNet.lookup = undefined // the stand-in push service is on loopback; the next test puts the guard back
   try {
     const base = `https://127.0.0.1:${(server.address() as AddressInfo).port}`
     const ecdh = createECDH('prime256v1'); ecdh.generateKeys()
@@ -69,6 +71,20 @@ test('the transport sends an encrypted, VAPID-signed message: a 201 resolves, a 
     await assert.rejects(push.webPushTransport(sub('/gone'), '{}', { ttl: 60, urgency: 'normal' }), (e: { statusCode?: number }) => e.statusCode === 410)
     await assert.rejects(push.webPushTransport(sub('/busy'), '{}', { ttl: 60, urgency: 'normal' }), (e: { statusCode?: number }) => e.statusCode === 500)
   } finally {
+    push.pushNet.lookup = publicOnly
     await new Promise((r) => server.close(r))
   }
+})
+
+test('INPUT-3: a subscription may only point at a public https host; the real push services pass', () => {
+  const keys = { p256dh: 'x'.repeat(20), auth: 'y'.repeat(12) }
+  const ok = (endpoint: string) => push.SubscriptionInput.safeParse({ endpoint, keys }).success
+  for (const e of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/abc', 'https://web.push.apple.com/QAbc', 'https://wns2-par02p.notify.windows.com/w/?token=abc', 'https://8.8.8.8/x']) assert.ok(ok(e), e)
+  for (const e of ['https://127.0.0.1:8765/', 'https://192.168.1.1/cgi-bin/x', 'https://[::1]:5442/', 'https://[::ffff:10.0.0.1]/', 'https://localhost/', 'https://metadata/', 'https://box.local/', 'https://x.internal/',
+    'https://100.101.102.103/', 'https://u:p@fcm.googleapis.com/', 'http://fcm.googleapis.com/x']) assert.ok(!ok(e), e)
+})
+
+test('INPUT-3: the transport refuses a loopback endpoint even when a row was saved before the check', async () => {
+  const sub = { endpoint: 'https://127.0.0.1:1/x', p256dh: 'x', auth: 'y' } as never
+  await assert.rejects(push.webPushTransport(sub, '{}', { ttl: 60, urgency: 'normal' }), /not a public https host/)
 })
