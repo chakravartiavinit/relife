@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Update } from 'grammy/types'
-import { createBot, PRIVATE_ONLY } from './telegram'
+import { createBot, oneAtATime, PRIVATE_ONLY } from './telegram'
 
 // The bot trusts a chat, not a sender, so a group would give every member the linked person's data (SECRETS-1):
 // nothing said in a group reaches a handler, and a command or button there gets the reason. No database is touched.
-const botInfo = { id: 1, is_bot: true as const, first_name: 'ReLife', username: 'relife_test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false }
+const botInfo = { id: 1, is_bot: true as const, first_name: 'ReLife', username: 'relife_test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false, allows_users_to_create_topics: false, can_manage_bots: false, supports_join_request_queries: false }
 
 async function send(update: Partial<Update>) {
   const calls: { method: string; payload: Record<string, unknown> }[] = []
@@ -38,4 +38,14 @@ test('a button tapped in a group is refused with the reason', async () => {
   const calls = await send({ callback_query: { id: 'q1', chat_instance: 'x', from, data: 'i:a:11111111-1111-1111-1111-111111111111', message: { message_id: 9, date: 1_700_000_000, chat: group, from: { ...from, is_bot: true } } } as never })
   assert.deepEqual(calls.map((c) => c.method), ['answerCallbackQuery'])
   assert.equal(calls[0].payload.text, PRIVATE_ONLY)
+})
+
+test('one /ask runs per chat at a time, so a flood of messages is not a flood of model calls (SECRETS-4)', () => {
+  const start = oneAtATime()
+  const end = start('chat-1')
+  assert.ok(end)
+  assert.equal(start('chat-1'), null) // still running
+  assert.ok(start('chat-2')) // another chat is not held up
+  end()
+  assert.ok(start('chat-1')) // free again
 })

@@ -39,6 +39,16 @@ export function startBot(): Bot | null {
   return bot
 }
 
+/** One job per key at a time: `start(key)` returns the function that ends it, or null while one is running. */
+export function oneAtATime() {
+  const busy = new Set<string>()
+  return (key: string) => {
+    if (busy.has(key)) return null
+    busy.add(key)
+    return () => { busy.delete(key) }
+  }
+}
+
 /** The bot with its handlers, not yet polling. */
 export function createBot(token: string, options?: ConstructorParameters<typeof Bot>[1]): Bot {
   const bot = new Bot(token, options)
@@ -124,7 +134,11 @@ export function createBot(token: string, options?: ConstructorParameters<typeof 
   const clip = (t: string) => (t.length > MAX_ANSWER ? `${t.slice(0, MAX_ANSWER).trimEnd()}…\n(Cut short: open the app for the rest.)` : t)
   // The bot handles updates one at a time, and an answer can take up to two minutes: run it in the background
   // so button taps keep working, and reply when it is ready.
+  // One answer per chat at a time: each is a model call on the owner's key, so a flood of messages must not become parallel calls.
+  const startAsk = oneAtATime()
   const ask = (ctx: Context, q: string, replyTo?: number) => {
+    const done = startAsk(String(ctx.chat?.id))
+    if (!done) { void reply(ctx, '⏳ Still working on your last question. Ask again when it is answered.', undefined, replyTo).catch(() => {}); return }
     void (async () => {
       try {
         await ctx.replyWithChatAction('typing')
@@ -134,7 +148,7 @@ export function createBot(token: string, options?: ConstructorParameters<typeof 
       } catch (e) {
         console.error('[bot] ask failed:', e instanceof Error ? e.message : e)
         await reply(ctx, '⚠️ Could not answer that right now.', undefined, replyTo).catch(() => {})
-      }
+      } finally { done() }
     })()
   }
   bot.command('ask', (ctx) => ask(ctx, ctx.match, ctx.message?.message_id))

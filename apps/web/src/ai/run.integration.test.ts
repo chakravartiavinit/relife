@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { eq } from 'drizzle-orm'
+import test, { after } from 'node:test'
+import { and, eq, gt, sql } from 'drizzle-orm'
 
 const enabled = process.env.RELIFE_RUN_INTEGRATION === '1'
+after(async () => { if (enabled) await (await import('@/db')).sql.end() })
 
 function assertLocalMockBase() {
   assert.equal(process.env.RELIFE_MOCK, '1', 'run integration requires RELIFE_MOCK=1')
@@ -16,7 +17,7 @@ function assertLocalMockBase() {
 
 test('generate wrapper logs safe metadata only with MockLanguageModelV3', { skip: !enabled }, async () => {
   assertLocalMockBase()
-  const { db, databaseUrl, schema, sql } = await import('@/db')
+  const { db, databaseUrl, schema } = await import('@/db')
   assert.ok(new URL(databaseUrl).pathname.endsWith('_mock'))
   const { generate } = await import('./run')
   const { MockLanguageModelV3 } = await import('ai/test')
@@ -57,10 +58,62 @@ test('generate wrapper logs safe metadata only with MockLanguageModelV3', { skip
     assert.ok(!persisted.includes(errorSecret))
     assert.ok(!persisted.includes('DO-NOT-PERSIST-THIS-RESPONSE'))
   } finally {
-    try {
-      await db.delete(schema.llmRuns).where(eq(schema.llmRuns.task, label))
-    } finally {
-      await sql.end()
-    }
+    await db.delete(schema.llmRuns).where(eq(schema.llmRuns.task, label))
+  }
+})
+
+const okReply = (seen: { prompt?: unknown; system?: unknown }) => async (o: { prompt: unknown }) => {
+  seen.prompt = JSON.stringify(o.prompt)
+  return {
+    content: [{ type: 'text' as const, text: 'ok' }],
+    finishReason: { unified: 'stop' as const, raw: undefined },
+    usage: { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } },
+    warnings: [],
+  }
+}
+
+test('generate masks what any call site sends, even one that forgot (SECRETS-3)', { skip: !enabled }, async () => {
+  assertLocalMockBase()
+  const { db, schema } = await import('@/db')
+  const { generate } = await import('./run')
+  const { MockLanguageModelV3 } = await import('ai/test')
+  const label = `integration.mask.${crypto.randomUUID()}`
+  const seen: { prompt?: unknown } = {}
+  try {
+    const model = new MockLanguageModelV3({ doGenerate: okReply(seen) as never })
+    await generate('chat', label, { model, system: 'About me: card 4111 1111 1111 1111', prompt: 'call +91 98765 43210, account AC123456789012', maxRetries: 0 })
+    const sent = String(seen.prompt)
+    for (const secret of ['4111 1111 1111 1111', '98765 43210', 'AC123456789012']) assert.ok(!sent.includes(secret), `${secret} reached the model`)
+    for (const kept of ['XXXX1111', 'XXXX3210', 'ACXXXX9012']) assert.ok(sent.includes(kept), `${kept} missing`)
+  } finally {
+    await db.delete(schema.llmRuns).where(eq(schema.llmRuns.task, label))
+  }
+})
+
+test('a person over the daily cap is refused before the model is called (SECRETS-4)', { skip: !enabled }, async () => {
+  assertLocalMockBase()
+  const { db, schema } = await import('@/db')
+  const { generate, AI_CAP_MESSAGE } = await import('./run')
+  const { getUser } = await import('@/core/user')
+  const { MockLanguageModelV3 } = await import('ai/test')
+  const user = await getUser()
+  const label = `integration.cap.${crypto.randomUUID()}`
+  const before = process.env.LLM_DAILY_CALLS
+  let called = 0
+  const model = new MockLanguageModelV3({ doGenerate: (async (o: { prompt: unknown }) => { called++; return okReply({})(o) }) as never })
+  try {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.llmRuns).where(and(eq(schema.llmRuns.userId, user.id), gt(schema.llmRuns.createdAt, new Date(Date.now() - 86_400_000))))
+    // Fill the person's last 24 hours up to the cap, whatever they have already, then one more call.
+    process.env.LLM_DAILY_CALLS = String(n + 2)
+    await generate('chat', label, { model, prompt: 'one', maxRetries: 0 })
+    await generate('chat', label, { model, prompt: 'two', maxRetries: 0 })
+    await assert.rejects(() => generate('chat', label, { model, prompt: 'three', maxRetries: 0 }), (e: Error) => e.message === AI_CAP_MESSAGE)
+    assert.equal(called, 2)
+    process.env.LLM_DAILY_CALLS = '0' // no limit
+    await generate('chat', label, { model, prompt: 'four', maxRetries: 0 })
+    assert.equal(called, 3)
+  } finally {
+    if (before === undefined) delete process.env.LLM_DAILY_CALLS; else process.env.LLM_DAILY_CALLS = before
+    await db.delete(schema.llmRuns).where(eq(schema.llmRuns.task, label))
   }
 })
