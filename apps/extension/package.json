@@ -10,8 +10,8 @@
   },
   "devDependencies": {
     "@relife/contract": "*",
-    "@types/chrome": "^0.3.7",
-    "lucide-react": "^1.69.0",
+    "@types/chrome": "^0.3.9",
+    "lucide-react": "^1.87.0",
     "typescript": "^5"
   }
 }
